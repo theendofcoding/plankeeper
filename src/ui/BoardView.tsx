@@ -1,5 +1,12 @@
 import { type ReactElement, useState, useSyncExternalStore } from 'react'
-import { hasRow, inLane, issuesOnBoard, RECENTLY_DONE_DAYS, supportOnBoard } from '../core/board.ts'
+import {
+  hasRow,
+  inLane,
+  issuesOnBoard,
+  isSupportOf,
+  RECENTLY_DONE_DAYS,
+  supportOnBoard,
+} from '../core/board.ts'
 import { isWithin } from '../core/day.ts'
 import {
   currentStatus,
@@ -358,7 +365,14 @@ export const BoardView = ({
           projects={projectsToAddTo}
           canBeSupport={canBeSupport}
           assigneeId={person ?? null}
-          isInSight={(id) => isForEveryone || who.includes(id ?? NOBODY)}
+          whyNotHere={(id, projectId) => {
+            if (projectId === null && !isSupportOf(id, team, teams)) {
+              return 'It is on the board of their team.'
+            }
+            return isForEveryone || who.includes(id ?? NOBODY)
+              ? null
+              : 'This board does not show it, because of the choice of people.'
+          }}
           onAdded={(projectId) => {
             // At the end of a row that shows everything, so that it is in sight.
             const row = projectId ?? SUPPORT_ROW

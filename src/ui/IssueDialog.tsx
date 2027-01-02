@@ -323,7 +323,7 @@ export const NewIssueDialog = ({
   projects,
   canBeSupport = false,
   assigneeId = null,
-  isInSight,
+  whyNotHere,
   team,
   workspace,
   onAdded,
@@ -334,8 +334,8 @@ export const NewIssueDialog = ({
   canBeSupport?: boolean
   /** Whose board it is, if it is someone's. */
   assigneeId?: string | null
-  /** Whether a board shows the issues of this person, or those that nobody has. */
-  isInSight?: (assigneeId: string | null) => boolean
+  /** Why the board does not show an issue for this person, or for nobody. Otherwise `null`. */
+  whyNotHere?: (assigneeId: string | null, projectId: string | null) => string | null
   team: Team
   workspace: Workspace
   onAdded?: (projectId: string | null) => void
@@ -428,7 +428,7 @@ export const NewIssueDialog = ({
             images: newImagesIn(description),
             sourceId,
             assigneeId: who,
-            isInSight: isInSight?.(who) ?? true,
+            whyNotHere: whyNotHere?.(who, projectId) ?? null,
           }).then((outcome) => {
             if (outcome === 'saved') {
               onAdded?.(projectId)

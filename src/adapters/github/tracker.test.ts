@@ -740,6 +740,19 @@ it('adds a support issue, gives it to a project, and takes it back', async () =>
   expect(names().filter((name) => name === 'TakeOut')).toHaveLength(1)
 })
 
+it('reads everything again after GitHub refused to take an issue out of a project', async () => {
+  github = [project(1), project(2), issue(3, { parent: 1, labels: ['support'] })]
+  const tracker = start()
+  await tracker.load()
+  // Someone moves it in GitHub, which does not count as a change.
+  const parent = github[1]
+  github = github.map((one) => (parent && one.number === 3 ? { ...one, parent } : one))
+  await expect(tracker.setProject('10-3', null)).rejects.toThrow('not a sub-issue')
+  expect((await tracker.load()).issues[0]?.projectId).toBe('10-2')
+  await tracker.setProject('10-3', null)
+  expect((await tracker.load()).issues[0]?.projectId).toBeNull()
+})
+
 it('starts a project on the day someone chose, or on the day it started in GitHub', async () => {
   time = '2026-03-02T12:00:00Z'
   github = [project(1), project(2, { status: 'In progress' }), project(3)]

@@ -1234,6 +1234,26 @@ it('counts a finished support issue as finished in its new project', async () =>
   expect(now.some((one) => one.title === title)).toBe(true)
 })
 
+it('says where a support issue is when this board does not show it', async () => {
+  const user = await open('#board', 'Core team board')
+  await user.click(screen.getByRole('button', { name: 'Add issue' }))
+  const form = within(screen.getByRole('dialog'))
+  await user.type(form.getByLabelText('Title'), 'For the others')
+  await user.selectOptions(form.getByLabelText('Started project'), 'None (support)')
+  await user.selectOptions(form.getByLabelText('Assignee'), 'Mina Park')
+  await user.click(form.getByRole('button', { name: 'Add issue' }))
+  await screen.findByText('Added “For the others” for Mina Park. It is on the board of their team.')
+})
+
+it('says that an issue leaves the board with a project that has not started', async () => {
+  const title = 'Reset link expires too early'
+  const { issues } = await services.tracker.load()
+  const user = await open(issueHref(issues.find((one) => one.title === title)?.id ?? ''), title)
+  await user.selectOptions(screen.getByLabelText('Status'), 'To do')
+  await user.selectOptions(screen.getByLabelText('Project'), 'Sign in with a passkey')
+  await screen.findByText(/Its project has not started, so the team board leaves it out\./u)
+})
+
 it('asks about a project whose last open issue becomes support', async () => {
   const { project, issues } = await projectCalled('Search that forgives typos')
   const [last, ...others] = issues.filter(

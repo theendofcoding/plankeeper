@@ -344,14 +344,14 @@ const SupportState = ({
   if (team.supportPeople === 0) {
     return null
   }
-  const now = periods
-    .filter(({ teamId }) => teamId === team.id)
+  const own = periods.filter(({ teamId }) => teamId === team.id)
+  const now = own
     .flatMap(({ turns }) => turns)
     .filter((turn) => turn.personIds.length > 0 && isWithin(today, turn))
   const people = now.flatMap(({ personIds, to }) =>
     personIds.map((id) => {
       // Someone can have the next turn too.
-      const whole = supportOf(id, periods).find((span) => isWithin(today, span))
+      const whole = supportOf(id, own).find((span) => isWithin(today, span))
       return { name: nameOf(id), until: formatDay(whole?.to ?? to, today) }
     }),
   )

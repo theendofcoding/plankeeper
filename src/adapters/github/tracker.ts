@@ -461,17 +461,25 @@ export const createGithubTracker = ({
   /** After a change made here, the copy already has it. */
   let isFresh = false
 
-  type Related = { changed: { issue: GithubIssue; relatedIssue?: GithubIssue } }
-  /** GitHub does not count a relation as a change, so the copy can miss what someone did there. */
-  const relate = async (question: string, variables: Record<string, string>): Promise<Related> => {
-    const answer = await noThrow(async () => send<Related>(question, variables))
+  /**
+   * GitHub does not count a relation, or another parent, as a change, so the copy can miss what
+   * someone did there.
+   */
+  const sendUnseen = async <T>(
+    question: string,
+    variables: Record<string, string | string[]>,
+  ): Promise<T> => {
+    const answer = await noThrow(async () => send<T>(question, variables))
     if (isNormalizedError(answer)) {
-      // It refuses one that is there already. The next look at everything finds that out.
+      // It refuses what is not as the copy says. The next look at everything finds that out.
       readAllAt = 0
       throw answer
     }
     return answer
   }
+  type Related = { changed: { issue: GithubIssue; relatedIssue?: GithubIssue } }
+  const relate = async (question: string, variables: Record<string, string>): Promise<Related> =>
+    sendUnseen<Related>(question, variables)
 
   const noteRead = (issues: readonly GithubIssue[]): void => {
     for (const issue of issues) {
@@ -1007,7 +1015,7 @@ export const createGithubTracker = ({
       if (projectId === null && !isHere) {
         return
       }
-      const { changed } = await send<{ changed: { subIssue: GithubIssue } }>(
+      const { changed } = await sendUnseen<{ changed: { subIssue: GithubIssue } }>(
         projectId === null ? TAKE_OUT : ADD_TO_PROJECT,
         {
           id: issue.id,

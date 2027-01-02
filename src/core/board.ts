@@ -46,23 +46,28 @@ export const issuesOnBoard = (
 }
 
 /**
- * The support issues on the board of a team. One that somebody has is only on the boards of their
- * teams. One that nobody has, or someone without a team, is for every team with a support rotation.
+ * Whether a support issue belongs on the board of a team. One that somebody has is only on the
+ * boards of their teams. One that nobody has, or someone without a team, is for every team with a
+ * support rotation.
  */
+export const isSupportOf = (
+  assigneeId: string | null,
+  team: Team,
+  teams: readonly Team[],
+): boolean => {
+  const hasIt = ({ members }: Team): boolean =>
+    members.some(({ personId }) => personId === assigneeId)
+  return hasIt(team) || (team.supportPeople > 0 && teams.every((one) => !hasIt(one)))
+}
+
+/** The support issues on the board of a team. */
 export const supportOnBoard = (
   support: readonly Issue[],
   team: Team,
   teams: readonly Team[],
   today: Day,
-): Issue[] => {
-  const hasIt = ({ members }: Team, { assigneeId }: Issue): boolean =>
-    members.some(({ personId }) => personId === assigneeId)
-  return support.filter(
-    (issue) =>
-      isRecent(issue, today) &&
-      (hasIt(team, issue) || (team.supportPeople > 0 && teams.every((one) => !hasIt(one, issue)))),
-  )
-}
+): Issue[] =>
+  support.filter((issue) => isRecent(issue, today) && isSupportOf(issue.assigneeId, team, teams))
 
 /**
  * Whether a project has a row on a board that is grouped by project. It has one with any issue to show.
