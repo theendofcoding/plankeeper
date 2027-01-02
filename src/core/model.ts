@@ -77,7 +77,8 @@ export type Issue = {
   key: string
   /** Its page in the tracker. */
   url: string | null
-  projectId: string
+  /** `null` is a support issue: work that came in and belongs to no project. */
+  projectId: string | null
   title: string
   description: string
   /** Whether the viewer can delete it for good. */

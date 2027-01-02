@@ -79,7 +79,7 @@ export const createGithubSources = (send: Send, saved: Saved<Repository[]>): Sou
     one: 'repository',
     many: 'repositories',
     howItWorks:
-      'An issue with the label “project” is a project here. Its sub-issues are its issues, in any repository.',
+      'An issue with the label “project” is a project here. Its sub-issues are its issues, in any repository. An issue with the label “support” that belongs to no project is in the support row of the board.',
     findBy: 'Name, or owner/name',
     whenItFails:
       'GitHub did not answer. Is the gh program installed, and signed in with “gh auth login”?',

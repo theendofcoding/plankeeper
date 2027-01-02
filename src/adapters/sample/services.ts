@@ -41,7 +41,10 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
         (one) => sources.some(({ id }) => id === one.sourceId) && !canceled.includes(one.id),
       )
       const issues = data.issues.filter(
-        (one) => projects.some(({ id }) => id === one.projectId) && !canceled.includes(one.id),
+        (one) =>
+          (one.projectId === null
+            ? sources.some(({ id }) => id === sourceIdOf(one.id))
+            : projects.some(({ id }) => id === one.projectId)) && !canceled.includes(one.id),
       )
       const busy = new Set([
         ...projects.map(({ ownerId }) => ownerId),
@@ -112,6 +115,9 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
         statusChanges: [...statusChanges, { on: today(), to }],
       }))
     },
+    setProject: async (id, projectId) => {
+      changeIssue(id, () => ({ projectId }))
+    },
     setBlockedBy: async (id, otherId, isBlocked) => {
       changeAny(id, ({ blockedByIds }) => ({
         blockedByIds: withRelation(blockedByIds, otherId, isBlocked),
@@ -173,7 +179,7 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
     one: 'repository',
     many: 'repositories',
     howItWorks:
-      'With GitHub, an issue with the label “project” is a project here. Its sub-issues are its issues, in any repository.',
+      'With GitHub, an issue with the label “project” is a project here. Its sub-issues are its issues, in any repository. An issue with the label “support” that belongs to no project is in the support row of the board.',
     findBy: 'Name',
     whenItFails: 'The search did not work.',
     sourceIdOf,

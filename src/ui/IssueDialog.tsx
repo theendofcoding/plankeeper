@@ -9,7 +9,7 @@ import {
   STATUSES,
   type Team,
 } from '../core/model.ts'
-import { projectState } from '../core/planning.ts'
+import { byPriority, projectState } from '../core/planning.ts'
 import { draftOf, forgetDraft, keepDraft, newImagesIn } from './drafts.ts'
 import { Icon } from './Icon.tsx'
 import {
@@ -25,9 +25,17 @@ import {
   SourceSelect,
   teamFirst,
   useFocusAfter,
+  usualSource,
   waitingText,
 } from './parts.tsx'
-import { addIssue, assignIssue, moveIssue, noticeWithout, type Taker } from './planChanges.ts'
+import {
+  addIssue,
+  assignIssue,
+  changeProject,
+  moveIssue,
+  noticeWithout,
+  type Taker,
+} from './planChanges.ts'
 import { Relations } from './Relations.tsx'
 import { Removal } from './Removal.tsx'
 import { projectHref, showWhole } from './route.ts'
@@ -93,6 +101,51 @@ const TitleField = ({ issue, workspace: { tracker, run } }: Shared): ReactElemen
 
 type Shared = { issue: Issue; workspace: Workspace }
 
+const NO_PROJECT = 'None (support)'
+/** As the value of an option, where an empty one means that nobody has chosen yet. */
+const FOR_SUPPORT = 'support'
+
+/** The projects that someone can add work to, with those of this team first. */
+const openProjects = (
+  { projects }: Workspace,
+  team: Team,
+  projectId: string | null,
+): PlannedProject[] => {
+  const isOther = ({ period }: PlannedProject): boolean =>
+    period !== null && period.teamId !== team.id
+  return byPriority(projects)
+    .filter(({ project }) => project.finishedOn === null || project.id === projectId)
+    .toSorted((one, other) => Number(isOther(one)) - Number(isOther(other)))
+}
+
+const ProjectSelect = ({ issue, team, workspace }: Shared & { team: Team }): ReactElement => {
+  const { sources, sourceStore } = workspace
+  // Only the sources are searched for support. From another place, it would be out of sight.
+  const isInSource = sources.some(
+    (one) => !one.isLost && one.id === sourceStore.sourceIdOf(issue.id),
+  )
+  return (
+    <Field label="Project">
+      <select
+        name="project"
+        value={issue.projectId ?? ''}
+        onChange={({ target: { value } }) =>
+          void changeProject(workspace, issue, value === '' ? null : value)
+        }
+      >
+        {(issue.projectId === null || (team.supportPeople > 0 && isInSource)) && (
+          <option value="">{NO_PROJECT}</option>
+        )}
+        {openProjects(workspace, team, issue.projectId).map(({ project }) => (
+          <option key={project.id} value={project.id}>
+            {project.title}
+          </option>
+        ))}
+      </select>
+    </Field>
+  )
+}
+
 /** Everything about one issue, for the dialog and the page. */
 const IssueView = ({
   issue,
@@ -101,12 +154,12 @@ const IssueView = ({
   taker,
   workspace,
 }: Shared & {
-  planned: PlannedProject
+  /** `null` for a support issue. */
+  planned: PlannedProject | null
   team: Team
   taker: Taker | null
 }): ReactElement => {
   const { people, today } = workspace
-  const { project } = planned
   const waiting = daysWaiting(issue, today)
   return (
     // The content has the focus first, and not the link that leaves this page.
@@ -137,9 +190,9 @@ const IssueView = ({
           people={teamFirst(people, team)}
           onChange={(assigneeId) => void assignIssue(workspace, issue, assigneeId)}
         />
-        <div className="field">
-          <span>Project</span>
-          <a href={projectHref(project.id)}>{project.title}</a>
+        <div className="of-project">
+          <ProjectSelect issue={issue} team={team} workspace={workspace} />
+          {planned && <a href={projectHref(planned.project.id)}>Open project</a>}
         </div>
         {waiting !== null && (
           <small className="waiting" data-status={currentStatus(issue)}>
@@ -265,9 +318,10 @@ const newIssueKeys = (page: string): { title: string; description: string } => (
   description: `${page} new issue description`,
 })
 
-/** A new issue, in one of these projects. */
+/** A new issue, in one of these projects, or for support. */
 export const NewIssueDialog = ({
   projects,
+  canBeSupport = false,
   assigneeId = null,
   isInSight,
   team,
@@ -276,16 +330,18 @@ export const NewIssueDialog = ({
   onClose,
 }: {
   projects: readonly PlannedProject[]
+  /** Whether it can also be a support issue, without a project. */
+  canBeSupport?: boolean
   /** Whose board it is, if it is someone's. */
   assigneeId?: string | null
   /** Whether a board shows the issues of this person, or those that nobody has. */
   isInSight?: (assigneeId: string | null) => boolean
   team: Team
   workspace: Workspace
-  onAdded?: (projectId: string) => void
+  onAdded?: (projectId: string | null) => void
   onClose: () => void
 }): ReactElement => {
-  const only = projects.length === 1 ? projects[0]?.project : undefined
+  const only = !canBeSupport && projects.length === 1 ? projects[0]?.project : undefined
   const [keys] = useState(() => newIssueKeys(only?.id ?? 'board'))
   const [who, setWho] = useState(assigneeId)
   const [isSaving, setIsSaving] = useState(false)
@@ -305,11 +361,17 @@ export const NewIssueDialog = ({
       formRef.current?.querySelector<HTMLElement>('[name=title]')?.focus()
     }
   }, [round, formRef])
-  const [chosenId, setChosenId] = useState(only?.id)
+  /** `null` for support, and `undefined` until someone chooses. */
+  const [chosenId, setChosenId] = useState<string | null | undefined>(
+    projects.length === 0 ? null : projects.length === 1 ? projects[0]?.project.id : undefined,
+  )
   const chosen = projects.find(({ project }) => project.id === chosenId)?.project
-  /** Until someone chooses one, an issue goes where its project is. */
+  const isChosen = chosenId === null || chosen !== undefined
+  /** Until someone chooses one, an issue goes where its project is, or most of those of the team. */
   const [asked, setAsked] = useState<string | null>(null)
-  const sourceId = openSource(workspace.sources, asked ?? chosen?.sourceId ?? '')?.id ?? ''
+  const sourceId =
+    openSource(workspace.sources, asked ?? chosen?.sourceId ?? usualSource(workspace, team.id))
+      ?.id ?? ''
   const remind = (): void => {
     if (Object.values(keys).every((key) => draftOf(key) === undefined)) {
       return
@@ -350,7 +412,7 @@ export const NewIssueDialog = ({
         onSubmit={(event) => {
           event.preventDefault()
           // The keys can ask for it twice.
-          if (!chosen || isSaving) {
+          if (!isChosen || isSaving) {
             return
           }
           const form = event.currentTarget
@@ -359,7 +421,8 @@ export const NewIssueDialog = ({
           // From here, someone can close this and start another one.
           forgetDraft(keys.title)
           forgetDraft(keys.description)
-          void addIssue(workspace, chosen.id, {
+          const projectId = chosen?.id ?? null
+          void addIssue(workspace, projectId, {
             title,
             description,
             images: newImagesIn(description),
@@ -368,7 +431,7 @@ export const NewIssueDialog = ({
             isInSight: isInSight?.(who) ?? true,
           }).then((outcome) => {
             if (outcome === 'saved') {
-              onAdded?.(chosen.id)
+              onAdded?.(projectId)
               // Someone can have closed it, and opened a new one.
               if (!isMore && form.isConnected) {
                 onClose()
@@ -419,9 +482,10 @@ export const NewIssueDialog = ({
             workspace={workspace}
           />
         </div>
-        {projects.length !== 1 && (
+        {!only && (
           <Field
             label={
+              !canBeSupport &&
               projects.every(({ project }) => projectState(project, workspace.today) === 'active')
                 ? 'Started project'
                 : 'Project'
@@ -430,14 +494,15 @@ export const NewIssueDialog = ({
             <select
               name="project"
               required
-              value={chosenId ?? ''}
-              onChange={(event) => {
-                setChosenId(event.target.value)
+              value={chosenId === null ? FOR_SUPPORT : (chosenId ?? '')}
+              onChange={({ target: { value } }) => {
+                setChosenId(value === FOR_SUPPORT ? null : value)
               }}
             >
               <option value="" disabled>
                 Choose a project
               </option>
+              {canBeSupport && <option value={FOR_SUPPORT}>{NO_PROJECT}</option>}
               {projects.map(({ project }) => (
                 <option key={project.id} value={project.id}>
                   {project.title}
@@ -456,7 +521,7 @@ export const NewIssueDialog = ({
           <SourceSelect
             workspace={workspace}
             value={sourceId}
-            isWaiting={!chosen}
+            isWaiting={!isChosen}
             onChange={setAsked}
           />
         </div>

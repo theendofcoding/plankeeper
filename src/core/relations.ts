@@ -71,15 +71,19 @@ export const canRelate = (
 /** What still blocks an issue: other issues that are not done, and projects that are not delivered. */
 export const openBlockers = (
   { blockedByIds }: Issue,
-  projects: readonly PlannedProject[],
+  { projects, support }: { projects: readonly PlannedProject[]; support: readonly Issue[] },
 ): (Issue | Project)[] =>
   // Most issues have none, and a board asks for each of them.
   blockedByIds.length === 0
     ? []
-    : projects.flatMap(({ project, issues }) => [
-        ...(blockedByIds.includes(project.id) && project.finishedOn === null ? [project] : []),
-        ...issues.filter((one) => blockedByIds.includes(one.id) && currentStatus(one) !== 'done'),
-      ])
+    : [
+        ...projects
+          .map(({ project }) => project)
+          .filter(({ id, finishedOn }) => blockedByIds.includes(id) && finishedOn === null),
+        ...[...support, ...projects.flatMap(({ issues }) => issues)].filter(
+          (one) => blockedByIds.includes(one.id) && currentStatus(one) !== 'done',
+        ),
+      ]
 
 /** What is left of the relations of one after another one was deleted. */
 export const withoutRelations = (

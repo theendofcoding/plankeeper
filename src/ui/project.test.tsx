@@ -1566,7 +1566,7 @@ it('folds a long description on the page of a project, and not in an issue', asy
 const relate = async (user: UserEvent, relation: string, title: string): Promise<void> => {
   await user.click(screen.getByRole('button', { name: 'Add relation' }))
   await user.selectOptions(screen.getByRole('combobox', { name: 'Relation' }), relation)
-  await user.click(screen.getByRole('combobox', { name: /^(Issue|Project)$/u }))
+  await user.click(screen.getByRole('combobox', { name: /^(Issue|Project)$/u, expanded: true }))
   await user.click(
     within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${title}`, 'u') }),
   )

@@ -69,6 +69,8 @@ type RunOptions<Result> = {
 /** Everything the screens show, and the way to change it. */
 export type Workspace = Omit<Data, 'projects' | 'issues' | 'periods' | 'people' | 'added'> & {
   projects: PlannedProject[]
+  /** The issues that belong to no project. */
+  support: Issue[]
   /** Everyone who has work in the tracker, or is on a team. */
   people: Person[]
   /** Each team's own ones, oldest first. */
@@ -158,6 +160,7 @@ const watchTracker = (tracker: Tracker, sources: SourceStore): TrackerWatch => {
     createIssue: change(async (...args) => tracker.createIssue(...args)),
     updateIssue: change(async (...args) => tracker.updateIssue(...args)),
     moveIssue: change(async (...args) => tracker.moveIssue(...args)),
+    setProject: change(async (...args) => tracker.setProject(...args)),
     setBlockedBy: change(async (...args) => tracker.setBlockedBy(...args)),
     setRelated: change(async (...args) => tracker.setRelated(...args)),
     cancel: change(async (...args) => tracker.cancel(...args)),
@@ -389,6 +392,7 @@ export const useWorkspace = ({ tracker, sources, planStore, today }: Services): 
     const added = data.added.filter((person) => isNew(person))
     const named = [...data.people, ...added]
     const { periods, unused } = allPeriods(teams, data.periods, data.today)
+    const issues = data.issues.filter(({ isGone }) => isGone !== true)
     return {
       people: [...data.people, ...added.filter((person) => isMember(person))],
       teams,
@@ -400,10 +404,11 @@ export const useWorkspace = ({ tracker, sources, planStore, today }: Services): 
       projects: planProjects(
         {
           projects: data.projects.filter(({ isGone }) => isGone !== true),
-          issues: data.issues.filter(({ isGone }) => isGone !== true),
+          issues,
         },
         { ...data, periods },
       ),
+      support: issues.filter(({ projectId }) => projectId === null),
       nameOf: (personId) => named.find((one) => one.id === personId)?.name ?? 'Unknown person',
       tracker: watched,
       sourceStore: watchedSources,

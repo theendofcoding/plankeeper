@@ -170,7 +170,7 @@ it('adds an issue with a description, and keeps the text when only that fails', 
     await user.click(screen.getByRole('button', { name: 'Add issue' }))
     const form = within(screen.getByRole('dialog'))
     await user.type(form.getByLabelText('Title'), title)
-    await user.selectOptions(form.getByLabelText('Started project'), 'Security audit export')
+    await user.selectOptions(form.getByLabelText('Project'), 'Security audit export')
     await write('Description', 'With **details**')
     await user.click(form.getByRole('button', { name: 'Add issue' }))
   }
@@ -281,7 +281,10 @@ it('keeps a new issue that was not added for the next time', async () => {
   await screen.findByText(/Your new issue is not added yet/u)
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   expect(screen.getByLabelText('Title')).toHaveProperty('value', 'Later')
-  await user.selectOptions(screen.getByLabelText('Started project'), 'Security audit export')
+  await user.selectOptions(
+    within(screen.getByRole('dialog')).getByLabelText('Project'),
+    'Security audit export',
+  )
   screen.getByLabelText('Description').focus()
   await user.keyboard('{Control>}{Enter}{/Control}')
   await screen.findByText(/^Added “Later”\./u)
@@ -388,7 +391,10 @@ it('keeps a new issue that could not be added after someone closed it', async ()
   })
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   await user.type(screen.getByLabelText('Title'), 'Mine')
-  await user.selectOptions(screen.getByLabelText('Started project'), 'Security audit export')
+  await user.selectOptions(
+    within(screen.getByRole('dialog')).getByLabelText('Project'),
+    'Security audit export',
+  )
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add issue' }))
   await user.click(screen.getByRole('button', { name: 'Close' }))
   finish()
@@ -408,7 +414,7 @@ it('keeps the tools of an editor that someone used, so that the next click lands
 
 it('stays on its page when someone comes back to a link that they followed', async () => {
   const { user } = await openWith('')
-  await user.click(screen.getByRole('link', { name: 'Search that forgives typos' }))
+  await user.click(screen.getByRole('link', { name: 'Open project' }))
   await screen.findByRole('heading', { name: 'Search that forgives typos' })
   globalThis.history.back()
   await screen.findByLabelText('Add a comment')
@@ -451,7 +457,10 @@ it('adds a new issue once, however often someone asks for it', async () => {
   const create = vi.spyOn(services.tracker, 'createIssue')
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   await user.type(screen.getByLabelText('Title'), 'Once')
-  await user.selectOptions(screen.getByLabelText('Started project'), 'Security audit export')
+  await user.selectOptions(
+    within(screen.getByRole('dialog')).getByLabelText('Project'),
+    'Security audit export',
+  )
   const form = screen.getByLabelText('Title').closest('form')
   if (!form) {
     throw new Error('No form')

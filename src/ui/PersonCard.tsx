@@ -46,7 +46,7 @@ const EDGE = 6
 export const PersonCard = ({
   shown: { handle, name: given, source },
   issueId,
-  workspace: { people, teams, periods, projects, today, tracker },
+  workspace: { people, teams, periods, projects, support, today, tracker },
   onClose,
 }: {
   shown: Shown
@@ -71,9 +71,9 @@ export const PersonCard = ({
   const theirs = teams.filter(({ members }) =>
     members.some(({ personId }) => personId === person?.id),
   )
-  const started = projects
-    .flatMap((one) => one.issues)
-    .filter((issue) => issue.assigneeId === person?.id && isStarted(issue))
+  const started = [...support, ...projects.flatMap((one) => one.issues)].filter(
+    (issue) => issue.assigneeId === person?.id && isStarted(issue),
+  )
   const issues = started.filter(({ id }) => id !== issueId)
   const other = issues.length < started.length ? 'other ' : ''
   const away = person ? awayToday(person.id, periods, today) : null

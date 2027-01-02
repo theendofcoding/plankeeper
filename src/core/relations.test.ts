@@ -76,7 +76,11 @@ it('counts only what still blocks an issue', () => {
   ]
   const ids = projects.map(({ project }) => project.id)
   const own = { ...blocked, blockedByIds: [...blocked.blockedByIds, ...ids] }
-  expect(openBlockers(own, projects).map(({ id }) => id)).toStrictEqual([ids[0], '1', ids[1]])
+  expect(openBlockers(own, { projects, support: [] }).map(({ id }) => id)).toStrictEqual([
+    ids[0],
+    ids[1],
+    '1',
+  ])
 })
 
 it('knows a whole number from a part of one', () => {

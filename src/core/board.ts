@@ -6,6 +6,7 @@ import {
   lastMovedOn,
   type PlannedProject,
   type Status,
+  type Team,
 } from './model.ts'
 import { projectState } from './planning.ts'
 import { areAllDone } from './progress.ts'
@@ -41,6 +42,25 @@ export const issuesOnBoard = (
     (issue) =>
       isRecent(issue, today) &&
       (isChosen || state === 'active' || currentStatus(issue) !== 'todo' || isAsked(issue)),
+  )
+}
+
+/**
+ * The support issues on the board of a team. One that somebody has is only on the boards of their
+ * teams. One that nobody has, or someone without a team, is for every team with a support rotation.
+ */
+export const supportOnBoard = (
+  support: readonly Issue[],
+  team: Team,
+  teams: readonly Team[],
+  today: Day,
+): Issue[] => {
+  const hasIt = ({ members }: Team, { assigneeId }: Issue): boolean =>
+    members.some(({ personId }) => personId === assigneeId)
+  return support.filter(
+    (issue) =>
+      isRecent(issue, today) &&
+      (hasIt(team, issue) || (team.supportPeople > 0 && teams.every((one) => !hasIt(one, issue)))),
   )
 }
 

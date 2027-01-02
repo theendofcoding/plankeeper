@@ -129,7 +129,7 @@ it('shows one person on the board, and keeps that in the link', async () => {
   const dialog = within(screen.getByRole('dialog'))
   expect(document.activeElement).toBe(dialog.getByLabelText('Title'))
   await user.type(dialog.getByLabelText('Title'), 'Something new')
-  await user.selectOptions(dialog.getByLabelText('Started project'), 'Security audit export')
+  await user.selectOptions(dialog.getByLabelText('Project'), 'Security audit export')
   await user.click(dialog.getByRole('button', { name: 'Add issue' }))
   await screen.findByText(/^Added “Something new”( for .+)?\.$/u)
   const added = (await services.tracker.load()).issues.at(-1)
@@ -155,11 +155,11 @@ it('gives an issue the whole page from its own link, and keeps an unsent comment
   const user = await open(issueHref(issue?.id ?? ''), 'Suggest a spelling')
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByRole('link', { name: 'Board' }).getAttribute('aria-current')).toBeTruthy()
-  expect(
-    screen.getByRole('link', { name: 'Search that forgives typos' }).getAttribute('href'),
-  ).toBe(projectHref(issue?.projectId ?? ''))
+  expect(screen.getByRole('link', { name: 'Open project' }).getAttribute('href')).toBe(
+    projectHref(issue?.projectId ?? ''),
+  )
   await write('Add a comment', 'Half a thou')
-  await user.click(screen.getByRole('link', { name: 'Search that forgives typos' }))
+  await user.click(screen.getByRole('link', { name: 'Open project' }))
   await screen.findByText('Your comment on “Suggest a spelling” is not sent yet.')
   await user.click(screen.getByRole('link', { name: 'Open issue' }))
   // From another screen, it opens above that one. It can have the whole page there too.
@@ -190,7 +190,7 @@ it('goes back to the board that an issue was opened from, also after a visit to 
   await user.click(screen.getByRole('button', { name: 'Suggest a spelling' }))
   await user.click(
     within(await screen.findByRole('dialog')).getByRole('link', {
-      name: 'Search that forgives typos',
+      name: 'Open project',
     }),
   )
   await screen.findByRole('heading', { level: 1, name: 'Search that forgives typos' })
@@ -251,9 +251,9 @@ it('asks whether customers have it after the last issue', async () => {
   await screen.findByText(
     / is done, the last issue of “Sign in with a passkey”\. Do customers have it\?$/u,
   )
-  expect(
-    screen.getByRole('link', { name: 'Open project', hidden: true }).getAttribute('href'),
-  ).toBe(projectHref(project.id))
+  expect(screen.getByText('Open project', { selector: '.toast a' }).getAttribute('href')).toBe(
+    projectHref(project.id),
+  )
 })
 
 it('goes to the field that a message asks about', async () => {
@@ -362,7 +362,7 @@ it('leads to a new issue, and closes the message', async () => {
   const form = within(screen.getByRole('dialog'))
   const title = 'A name that is so long that nobody would want to read it twice in a message'
   await user.type(form.getByLabelText('Title'), title)
-  await user.selectOptions(form.getByLabelText('Started project'), 'Security audit export')
+  await user.selectOptions(form.getByLabelText('Project'), 'Security audit export')
   await user.click(form.getByRole('button', { name: 'Add issue' }))
   await screen.findByText(/^Added “A name that is so long that nobody would want to…”\./u)
   await user.click(screen.getByRole('link', { name: 'Open issue' }))
@@ -721,7 +721,7 @@ it('shows only the first issues to do of a project, and the rest on request', as
   // The next issues come where the button was, and the keyboard goes on from there. Only a list
   // that closes takes the reader away.
   await waitFor(() => {
-    expect(document.activeElement?.closest('li')).toBe(cardsIn('To do')[5])
+    expect(document.activeElement?.closest('li')).toBe(cell.getAllByRole('listitem')[5])
   })
   expect(scroll).not.toHaveBeenCalled()
   await user.click(cell.getByRole('button', { name: 'Show fewer' }))
@@ -763,7 +763,7 @@ it('shows a new issue, also in a folded row with many of them', async () => {
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   const form = within(screen.getByRole('dialog'))
   await user.type(form.getByLabelText('Title'), 'Something new')
-  await user.selectOptions(form.getByLabelText('Started project'), project.title)
+  await user.selectOptions(form.getByLabelText('Project'), project.title)
   await user.click(form.getByRole('button', { name: 'Add issue' }))
   await waitFor(() => {
     expect(cellOf('To do', project.title).textContent).toContain('Something new')
@@ -888,7 +888,7 @@ it('says when a new issue is not on the board of some people', async () => {
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   const form = within(screen.getByRole('dialog'))
   await user.type(form.getByLabelText('Title'), 'Something new')
-  await user.selectOptions(form.getByLabelText('Started project'), 'Security audit export')
+  await user.selectOptions(form.getByLabelText('Project'), 'Security audit export')
   await user.click(form.getByRole('button', { name: 'Add issue' }))
   await screen.findByText(/^Added “Something new”\. This board does not show it/u)
 })
@@ -1137,4 +1137,92 @@ it('keeps a saved move when the tracker could not be read after it', async () =>
   expect(
     cardsIn('In review').some((card) => within(card).queryByText('Schedule a weekly export')),
   ).toBe(true)
+})
+
+it('has a row for support on top, with who is on it, and not for a team without one', async () => {
+  const user = await open('#board', 'Core team board')
+  const [first] = screen.getAllByRole('heading', { level: 3 })
+  expect(first?.textContent).toBe('Support')
+  screen.getByText(/^Priya Nair is on support until /u)
+  within(cellOf('In progress', 'Support')).getByText('Reset link expires too early')
+  // Someone's board only has their own, and a board of one project has none.
+  await user.click(listOf('Person'))
+  await user.click(checkbox('Wei Chen'))
+  await waitFor(() => {
+    expect(screen.queryByRole('heading', { level: 3, name: 'Support' })).toBeNull()
+  })
+  cleanup()
+  const [core] = (await services.planStore.load()).teams
+  if (!core) {
+    throw new Error('No team')
+  }
+  await services.planStore.updateTeam(core.id, { supportPeople: 0 })
+  await open('#board', 'Core team board')
+  expect(screen.queryByText('Customer cannot open an export from last year')).toBeNull()
+  expect(screen.queryByText(/is on support until/u)).toBeNull()
+  // What one of them already has stays in sight.
+  within(cellOf('In progress', 'Support')).getByText('Reset link expires too early')
+})
+
+it('adds a support issue, gives it to a project, and undoes that', async () => {
+  const user = await open('#board', 'Core team board')
+  await user.click(screen.getByRole('button', { name: 'Add issue' }))
+  const form = within(screen.getByRole('dialog'))
+  await user.type(form.getByLabelText('Title'), 'Something new')
+  await user.selectOptions(form.getByLabelText('Project'), 'None (support)')
+  await user.click(form.getByRole('button', { name: 'Add issue' }))
+  await waitFor(() => {
+    expect(cellOf('To do', 'Support').textContent).toContain('Something new')
+  })
+  await user.click(screen.getByRole('button', { name: 'Something new' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.queryByRole('link', { name: 'Open project' })).toBeNull()
+  await user.selectOptions(dialog.getByLabelText('Project'), 'Security audit export')
+  await screen.findByText(/^Moved “Something new” to “Security audit export”\./u)
+  dialog.getByRole('link', { name: 'Open project' })
+  await user.click(dialog.getByRole('button', { name: 'Close' }))
+  expect(cellOf('To do', 'Support').textContent).not.toContain('Something new')
+  await user.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => {
+    expect(cellOf('To do', 'Support').textContent).toContain('Something new')
+  })
+})
+
+it('counts a finished support issue as finished in its new project', async () => {
+  const { issues } = await services.tracker.load()
+  const title = 'Wrong time zone in a report'
+  const user = await open(issueHref(issues.find((one) => one.title === title)?.id ?? ''), title)
+  await user.selectOptions(screen.getByLabelText('Project'), 'Search that forgives typos')
+  const message = await screen.findByText(/^Moved “Wrong time zone in a report” to “Search/u)
+  expect(message.textContent).not.toMatch(/later|after its end/u)
+  const now = (await projectCalled('Search that forgives typos')).issues
+  expect(now.some((one) => one.title === title)).toBe(true)
+})
+
+it('asks about a project whose last open issue becomes support', async () => {
+  const { project, issues } = await projectCalled('Search that forgives typos')
+  const [last, ...others] = issues.filter(
+    ({ statusChanges }) => statusChanges.at(-1)?.to !== 'done',
+  )
+  if (!last) {
+    throw new Error('No open issue')
+  }
+  for (const { id } of others) {
+    await services.tracker.moveIssue(id, 'done')
+  }
+  const user = await open(issueHref(last.id), last.title)
+  await user.selectOptions(screen.getByLabelText('Project'), 'None (support)')
+  await screen.findByText(
+    `Moved “${last.title}” to support. It was the last open issue of “${project.title}”. Do customers have it?`,
+  )
+})
+
+it('goes back to the board after someone cancels a support issue', async () => {
+  const title = 'Reset link expires too early'
+  const { issues } = await services.tracker.load()
+  const user = await open(issueHref(issues.find((one) => one.title === title)?.id ?? ''), title)
+  await user.click(screen.getByRole('button', { name: /^Cancel issue/u }))
+  await screen.findByText(/^Canceled “Reset link expires too early”\. It stays in GitHub\.$/u)
+  await screen.findByRole('heading', { level: 1, name: 'Core team board' })
+  expect(screen.queryByRole('button', { name: title })).toBeNull()
 })

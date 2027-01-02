@@ -404,9 +404,12 @@ const Loaded = ({
   const hasBehind = useHasBehind()
   const found =
     route.view === 'issue'
-      ? workspace.projects
-          .flatMap((planned) => planned.issues.map((issue) => ({ planned, issue })))
-          .find(({ issue }) => slugFor(issue.id) === route.slug)
+      ? [
+          ...workspace.projects.flatMap((planned) =>
+            planned.issues.map((issue) => ({ planned, issue })),
+          ),
+          ...workspace.support.map((issue) => ({ planned: null, issue })),
+        ].find(({ issue }) => slugFor(issue.id) === route.slug)
       : undefined
   const screen = parseRoute(behind ?? hash)
   const selection = useSelection(screen, workspace)
@@ -437,7 +440,9 @@ const Loaded = ({
     if (hasBehind) {
       closeIssue(true)
     } else if (found) {
-      goTo(projectHref(found.planned.project.id))
+      goTo(
+        found.planned ? projectHref(found.planned.project.id) : boardHref(selection?.team.id ?? ''),
+      )
     }
   }
   const closeIssue = (isGone = false): void => {
@@ -453,7 +458,7 @@ const Loaded = ({
       // What is not on screen does not take the focus, and the page stays where it is.
       const places = [
         card,
-        elementWithId(rowId(planned.project.id)),
+        elementWithId(rowId(planned?.project.id ?? null)),
         fieldNamed(HIDE_DONE),
         document.querySelector<HTMLElement>('.issues button'),
       ]

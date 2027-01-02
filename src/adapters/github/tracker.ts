@@ -1,6 +1,7 @@
 /**
  * Projects and issues, both in the issues of GitHub repositories. A project is one with the label
  * "project", in one of the chosen repositories, and its issues are its sub-issues, in any repository.
+ * One with the label "support", in a chosen repository and in no project, is a support issue.
  * "Blocked" is a label too, because GitHub has no such status. The rest is what GitHub has: a
  * status, an assignee, comments.
  *
@@ -9,7 +10,8 @@
  * `updatedAt`, so that is when: right for a change that nobody edited the issue after, and
  * otherwise a little late, never too early.
  */
-import { type Day, dayOf } from '../../core/day.ts'
+import { RECENTLY_DONE_DAYS } from '../../core/board.ts'
+import { addDays, type Day, dayOf } from '../../core/day.ts'
 import {
   type Issue,
   type Person,
@@ -68,7 +70,12 @@ type GithubIssue = {
   closedAt: string | null
   viewerCanDelete: boolean
   repository: { databaseId: number; nameWithOwner: string }
-  parent: { number: number; repository: { databaseId: number } } | null
+  parent: {
+    number: number
+    repository: { databaseId: number }
+    /** Not for a sub-issue that came with its project. */
+    labels?: GithubIssue['labels']
+  } | null
   labels: { nodes: { name: string }[] }
   assignees: { nodes: User[] }
   /** `null` is one that this person cannot see. */
@@ -78,6 +85,9 @@ type GithubIssue = {
 
 const PROJECT = 'project'
 const BLOCKED = 'blocked'
+const SUPPORT = 'support'
+/** What each label looks like when this tool has to add it. */
+const COLORS = { [PROJECT]: '0a7480', [BLOCKED]: 'b3261e', [SUPPORT]: '8a5a00' }
 /**
  * Giving an issue another parent, or a relation, does not count as a change. So now and then it reads
  * them all.
@@ -97,7 +107,7 @@ const FIELDS = `
   labels(first: 20) { nodes { name } }
   assignees(first: 1) { nodes { ${USER} } }
 `
-const ISSUE = `${FIELDS} ${RELATIONS}`
+const ISSUE = `${FIELDS} ${RELATIONS} parent { labels(first: 20) { nodes { name } } }`
 // GitHub allows 100 sub-issues.
 const PROJECTS = `query Projects($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -123,11 +133,25 @@ const CHANGED = `query Changed($owner: String!, $name: String!, $after: String, 
     }
   }
 }`
+const SUPPORT_ISSUES = `query Support(
+  $owner: String!, $name: String!, $after: String, $states: [IssueState!], $since: DateTime
+) {
+  repository(owner: $owner, name: $name) {
+    issues(
+      first: 100, after: $after,
+      filterBy: { labels: ["${SUPPORT}"], states: $states, since: $since }
+    ) {
+      pageInfo { hasNextPage endCursor }
+      nodes { ${ISSUE} }
+    }
+  }
+}`
 const SETUP = `query Setup($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     id
     project: label(name: "${PROJECT}") { id }
     blocked: label(name: "${BLOCKED}") { id }
+    support: label(name: "${SUPPORT}") { id }
     planningStatuses(first: 50) { nodes { id name category { name } } }
   }
 }`
@@ -157,6 +181,18 @@ const RELATE = `mutation Relate($id: ID!, $to: ID!) {
 const UNRELATE = `mutation Unrelate($id: ID!, $to: ID!) {
   changed: removeRelatesTo(input: { issueId: $id, relatedIssueId: $to }) {
     issue { ${ISSUE} } relatedIssue { ${ISSUE} }
+  }
+}`
+const ADD_TO_PROJECT = `mutation AddToProject($id: ID!, $projectId: ID!) {
+  changed: addSubIssue(input: { issueId: $projectId, subIssueId: $id, replaceParent: true }) {
+    subIssue { ${ISSUE} }
+  }
+}`
+// The label comes first, so that the answer of the last step has it.
+const TAKE_OUT = `mutation TakeOut($id: ID!, $projectId: ID!, $labels: [ID!]!) {
+  addLabelsToLabelable(input: { labelableId: $id, labelIds: $labels }) { clientMutationId }
+  changed: removeSubIssue(input: { issueId: $projectId, subIssueId: $id }) {
+    subIssue { ${ISSUE} }
   }
 }`
 const DELETE = `mutation Delete($id: ID!) {
@@ -206,7 +242,7 @@ type PlanningStatus = { id: string; name: string; category: { name: string } }
 
 const isReview = ({ name }: { name: string }): boolean => /review/iu.test(name)
 /** For GitHub, "Project" and "project" are the same label. */
-const hasLabel = ({ labels }: GithubIssue, name: string): boolean =>
+const hasLabel = ({ labels }: Pick<GithubIssue, 'labels'>, name: string): boolean =>
   labels.nodes.some((one) => one.name.toLowerCase() === name)
 const isLeftOut = ({ stateReason }: GithubIssue): boolean =>
   stateReason === 'NOT_PLANNED' || stateReason === 'DUPLICATE'
@@ -288,7 +324,7 @@ const projectFrom = (
 const issueFrom = (
   issue: GithubIssue,
   key: string,
-  projectId: string,
+  projectId: string | null,
   history: History,
 ): Issue => ({
   id: idOf(issue),
@@ -363,6 +399,7 @@ export const createGithubTracker = ({
     id: string
     project: { id: string } | null
     blocked: { id: string } | null
+    support: { id: string } | null
     planningStatuses: { nodes: PlanningStatus[] }
   }
   const ask = async <T>(
@@ -467,13 +504,24 @@ export const createGithubTracker = ({
   }
   const readAll = async (repos: readonly Repository[]): Promise<void> => {
     const at = now().getTime()
+    // A day more, because a day starts at another moment in another time zone.
+    const doneSince = `${addDays(dayOf(now()), -RECENTLY_DONE_DAYS - 1)}T00:00:00Z`
     const answers = await Promise.all(
       repos.map(async (repository) => {
         // `null` is an issue in a repository that this person cannot see.
         type Found = GithubIssue & { subIssues: { nodes: (SubIssue | null)[] } }
-        const answer = await unlessLost(issuesOf<Found>(repository.name, PROJECTS))
+        const { name } = repository
+        const [answer, open, done] = await Promise.all([
+          unlessLost(issuesOf<Found>(name, PROJECTS)),
+          unlessLost(issuesOf<GithubIssue>(name, SUPPORT_ISSUES, { states: ['OPEN'] })),
+          unlessLost(
+            issuesOf<GithubIssue>(name, SUPPORT_ISSUES, { states: ['CLOSED'], since: doneSince }),
+          ),
+        ])
         // Someone else can have taken the name of a repository that is gone.
-        return answer && String(answer.databaseId) === repository.id ? answer : null
+        return answer && String(answer.databaseId) === repository.id
+          ? { ...answer, support: [...(open?.found ?? []), ...(done?.found ?? [])] }
+          : null
       }),
     )
     const found = answers
@@ -485,6 +533,7 @@ export const createGithubTracker = ({
     const issues = [
       ...found.map(({ project }) => project),
       ...(await withRelations(found.flatMap(({ subIssues }) => subIssues))),
+      ...answers.flatMap((answer) => answer?.support ?? []),
     ]
     sources = repos.map((repository, index) => {
       const answer = answers[index]
@@ -509,8 +558,10 @@ export const createGithubTracker = ({
   /** A project counts in the repositories that someone chose. Its issues can be in any. */
   const isProject = (issue: GithubIssue): boolean =>
     hasLabel(issue, PROJECT) && sources.some(({ id }) => id === repositoryOf(issue))
+  const isSupport = (issue: GithubIssue): boolean =>
+    hasLabel(issue, SUPPORT) && sources.some(({ id }) => id === repositoryOf(issue))
   const isWork = (issue: GithubIssue): boolean =>
-    isProject(issue) || (issue.parent !== null && copy.has(idOf(issue.parent)))
+    isProject(issue) || isSupport(issue) || (issue.parent !== null && copy.has(idOf(issue.parent)))
   /** It can come with issues that did not change. */
   const isNewProject = (issue: GithubIssue): boolean => {
     const known = copy.get(idOf(issue))
@@ -605,17 +656,17 @@ export const createGithubTracker = ({
     setups.set(sourceId, setup)
     return setup
   }
-  /** The first time someone needs one of the two labels, it may not exist yet. */
+  /** The first time someone needs one of the labels, it may not exist yet. */
   const labelId = async (
     sourceId: string,
-    label: typeof PROJECT | typeof BLOCKED,
+    label: typeof PROJECT | typeof BLOCKED | typeof SUPPORT,
   ): Promise<string> => {
     const { id: repositoryId, ...labels } = await getSetup(sourceId)
     const known = labels[label]
     if (known) {
       return known.id
     }
-    const input = { repositoryId, name: label, color: label === PROJECT ? '0a7480' : 'b3261e' }
+    const input = { repositoryId, name: label, color: COLORS[label] }
     const { createLabel } = await send<{ createLabel: { label: { id: string } } }>(NEW_LABEL, {
       input,
     })
@@ -812,11 +863,20 @@ export const createGithubTracker = ({
         .filter((issue) => isProject(issue))
         .toSorted((one, other) => one.createdAt.localeCompare(other.createdAt))
       const projectIds = new Set(projects.map((issue) => idOf(issue)))
-      const work = issues.flatMap((issue) => {
-        const projectId = issue.parent && idOf(issue.parent)
-        return projectId !== null && projectIds.has(projectId) && !projectIds.has(idOf(issue))
-          ? { issue, projectId }
-          : []
+      type Work = { issue: GithubIssue; projectId: string | null }
+      const work = issues.flatMap((issue): Work | Work[] => {
+        if (projectIds.has(idOf(issue))) {
+          return []
+        }
+        const parentId = issue.parent && idOf(issue.parent)
+        if (parentId !== null && projectIds.has(parentId)) {
+          return { issue, projectId: parentId }
+        }
+        // Work of a project that is canceled, or that is not here, did not come in from outside.
+        const parent = (parentId === null ? undefined : copy.get(parentId)) ?? issue.parent
+        const { labels = { nodes: [] } } = parent ?? {}
+        const isOfProject = hasLabel({ labels }, PROJECT)
+        return !isOfProject && isSupport(issue) ? { issue, projectId: null } : []
       })
       const all = [...projects, ...work.map(({ issue }) => issue)]
       const [history, dates] = await Promise.all([recordHistory(all), savedDates.load()])
@@ -902,7 +962,9 @@ export const createGithubTracker = ({
     createIssue: async (projectId, { title, assigneeId, sourceId }) => {
       const issue = await create(sourceId, {
         title,
-        parentIssueId: githubIssueWith(projectId).id,
+        ...(projectId === null
+          ? { labelIds: [await labelId(sourceId, SUPPORT)] }
+          : { parentIssueId: githubIssueWith(projectId).id }),
         assigneeIds: await assignees(sourceId, assigneeId),
       })
       return issueFrom(issue, getKeyOf()(issue), projectId, {})
@@ -934,6 +996,24 @@ export const createGithubTracker = ({
       })
       remember(issue)
       keep(updateIssue.issue)
+    },
+    setProject: async (id, projectId) => {
+      const issue = githubIssueWith(id)
+      const parentId = issue.parent && idOf(issue.parent)
+      // Support that is the sub-issue of something that is not here.
+      const isHere = parentId !== null && copy.has(parentId)
+      if (projectId === null && !isHere) {
+        return
+      }
+      const { changed } = await send<{ changed: { subIssue: GithubIssue } }>(
+        projectId === null ? TAKE_OUT : ADD_TO_PROJECT,
+        {
+          id: issue.id,
+          projectId: githubIssueWith(projectId ?? parentId ?? '').id,
+          ...(projectId === null && { labels: [await labelId(repositoryOf(issue), SUPPORT)] }),
+        },
+      )
+      keep(changed.subIssue)
     },
     setBlockedBy: async (id, otherId, isBlocked) => {
       const issue = githubIssueWith(id)
