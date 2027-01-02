@@ -73,18 +73,8 @@ const savedFile = <T>(name: string, first: T): Saved<T> => ({
 
 export const createGithubServices = (): Services => {
   const repos = savedFile<Repository[]>('sources', [])
-  const plans = savedFile<Omit<Plans, 'history'>>('plan', {
-    teams: [],
-    people: [],
-    periods: [],
-    plans: [],
-  })
-  // Apart, because it only grows, and every change of the plan writes the whole file.
+  const plans = savedFile<Plans>('plan', { teams: [], people: [], periods: [], plans: [] })
   const changes = savedFile<PlanEntry[]>('changes', [])
-  const loadPlans = async (): Promise<Plans> => {
-    const [plan, history] = await Promise.all([plans.load(), changes.load()])
-    return { ...plan, history }
-  }
   return {
     tracker: createGithubTracker({
       send,
@@ -100,16 +90,14 @@ export const createGithubServices = (): Services => {
     }),
     sources: createGithubSources(send, repos),
     planStore: createPlanStore({
-      load: loadPlans,
+      load: plans.load,
       update: async (change) => {
-        const { history, ...before } = await loadPlans()
-        const { history: nextHistory, ...next } = change({ ...before, history })
-        if (nextHistory) {
-          await changes.save(nextHistory)
-        }
-        if (Object.keys(next).length > 0) {
-          await plans.save({ ...before, ...next })
-        }
+        const before = await plans.load()
+        await plans.save({ ...before, ...change(before) })
+      },
+      loadHistory: changes.load,
+      updateHistory: async (change) => {
+        await changes.save(change(await changes.load()))
       },
     }),
     today: () => dayOf(new Date()),

@@ -32,7 +32,7 @@ it('shows what changed in a period since an earlier day', async () => {
   expect(cellsOf('File uploads on the new storage')).toStrictEqual([
     '4',
     expect.stringContaining('Large customers have to move one at a time.'),
-    'Mar 18 to Apr 23 Mar 18 to Apr 30',
+    'was Mar 18 to Apr 23 now Mar 18 to Apr 30',
     'Wei Chen',
     '102 added',
   ])
@@ -44,18 +44,48 @@ it('shows what changed in a period since an earlier day', async () => {
   await user.click(screen.getByRole('link', { name: '4 weeks' }))
   await screen.findByText(/^Since Mar 3: .*1 was delivered/u)
 
-  // The day is part of the link.
+  // The day is part of the link, and choosing one keeps the focus in its field.
+  const since = screen.getByLabelText('Since', { selector: 'input' })
   const choose = (day: string): void => {
-    fireEvent.change(screen.getByLabelText('Since', { selector: 'input' }), {
-      target: { value: day },
-    })
+    fireEvent.change(since, { target: { value: day } })
+    fireEvent.blur(since)
   }
   choose(addDays(TODAY, -31))
   await screen.findByText(/^Since Feb 28: /u)
-  expect(cellsOf('Security audit export')[0]).toBe('2 1')
+  expect(cellsOf('Security audit export')[0]).toBe('was 2 now 1')
   choose(addDays(TODAY, -1))
   await screen.findByText('Nothing changed in Cycle 7 since Mar 30.')
   expect(globalThis.location.hash).toBe('#changes-core-7--2026-03-30')
+  expect(screen.getByLabelText('Since', { selector: 'input' })).toBe(since)
+})
+
+it('has a place for the reason of the latest change, next to an earlier one', async () => {
+  const user = await open(changesHref('core-7', '2026-03-03'), 'What changed')
+  const row = rowOf('Security audit export')
+  within(row).getByText('Mar 19: The auditor asked for one more file format.')
+  await user.click(
+    within(row).getByRole('button', {
+      name: 'Add a reason for Mar 22, “Security audit export”',
+    }),
+  )
+  await user.type(
+    screen.getByLabelText('Why “Security audit export” changed on Mar 22'),
+    'Two more formats.{Enter}',
+  )
+  await within(row).findByText('Mar 22: Two more formats.')
+  within(row).getByText('Mar 19: The auditor asked for one more file format.')
+})
+
+it('keeps what someone wrote when it cannot be saved', async () => {
+  const user = await open(changesHref('core-7'), 'What changed')
+  services.planStore.saveReason = async () => {
+    throw new Error('The disk is full')
+  }
+  const row = within(rowOf('Sign in with a passkey'))
+  await user.click(row.getByRole('button', { name: /^Add a reason/u }))
+  await user.type(row.getByRole('textbox'), 'The team is smaller.{Enter}')
+  await screen.findByText('That change could not be saved. Try again.')
+  expect(row.getByRole<HTMLInputElement>('textbox').value).toBe('The team is smaller.')
 })
 
 it('keeps a reason for a change, and takes it away again', async () => {
@@ -63,17 +93,19 @@ it('keeps a reason for a change, and takes it away again', async () => {
   const project = '“Sign in with a passkey”'
   await user.click(screen.getByRole('button', { name: `Add a reason for ${project}` }))
   await user.type(screen.getByLabelText(`Why ${project} changed`), 'The team is smaller.{Enter}')
-  await within(rowOf('Sign in with a passkey')).findByText('The team is smaller.')
-  const edit = await screen.findByRole('button', { name: `Edit the reason for ${project}` })
+  await within(rowOf('Sign in with a passkey')).findByText('Mar 30: The team is smaller.')
+  const edit = await screen.findByRole('button', {
+    name: `Edit the reason for Mar 30, ${project}`,
+  })
   await waitFor(() => {
     expect(document.activeElement).toBe(edit)
   })
   // Escape leaves it as it was.
   await user.click(edit)
-  await user.type(screen.getByLabelText(`Why ${project} changed`), ' Or not{Escape}')
-  within(rowOf('Sign in with a passkey')).getByText('The team is smaller.')
-  await user.click(screen.getByRole('button', { name: `Edit the reason for ${project}` }))
-  await user.clear(screen.getByLabelText(`Why ${project} changed`))
+  await user.type(screen.getByLabelText(`Why ${project} changed on Mar 30`), ' Or not{Escape}')
+  within(rowOf('Sign in with a passkey')).getByText('Mar 30: The team is smaller.')
+  await user.click(screen.getByRole('button', { name: `Edit the reason for Mar 30, ${project}` }))
+  await user.clear(screen.getByLabelText(`Why ${project} changed on Mar 30`))
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await screen.findByRole('button', { name: `Add a reason for ${project}` })
 })

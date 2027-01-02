@@ -2951,7 +2951,8 @@ p.reason > span {
 p.reason .quiet::after {
   content: '';
   position: absolute;
-  inset: -10px -8px;
+  /* Not over the title above it. */
+  inset: 0 -8px -12px;
 }
 .plan-history > ol {
   margin-top: 8px;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   changesByDay,
   comparePlans,
+  fatesOf,
   firstDayOf,
   missingEntries,
   type PlanEntry,
@@ -117,7 +118,42 @@ describe('what changed', () => {
       ['A2', 2, 1, ['period', 'people']],
       ['A4', 4, null, ['canceled']],
     ])
-    expect(compared[1]?.reasons).toStrictEqual([{ on: inDays(2), reason: 'More work' }])
+    expect(compared[1]?.days.map(({ on, reason }) => [on, reason])).toStrictEqual([
+      [inDays(6), ''],
+      [inDays(2), 'More work'],
+    ])
+    expect(compared.map((one) => fatesOf(one, 'p'))).toStrictEqual([
+      [],
+      ['delivered'],
+      ['added'],
+      ['left'],
+      ['canceled'],
+    ])
+  })
+
+  it('says that a project was both added and delivered', () => {
+    const quick = [entry('A1', 0), entry('A2', 1), entry('A2', 2, { finishedOn: inDays(2) })]
+    const [, added] = comparePlans(quick, 'p', inDays(0), inDays(2)).toSorted(
+      (one, other) => one.changes.length - other.changes.length,
+    )
+    expect(added?.changes.map(({ kind }) => kind)).toStrictEqual(['added', 'delivered'])
+    const came = [entry('A1', 0, { periodId: 'q' }), entry('A1', 2, { finishedOn: inDays(2) })]
+    expect(
+      comparePlans(came, 'p', inDays(0), inDays(2)).map((one) => fatesOf(one, 'p')),
+    ).toStrictEqual([['delivered', 'came']])
+  })
+
+  it('leaves out a day with only another title, unless someone gave a reason for it', () => {
+    const renamed = [
+      entry('A1', 0),
+      entry('A1', 1, { dueOn: inDays(9) }),
+      entry('A1', 2, { dueOn: inDays(9), title: 'New' }),
+      entry('A1', 3, { dueOn: inDays(9), title: 'Newer', reason: 'It was unclear' }),
+    ]
+    const days = [inDays(3), inDays(1)]
+    expect(changesByDay('A1', renamed).map(({ on }) => on)).toStrictEqual(days)
+    const [compared] = comparePlans(renamed, 'p', inDays(0), inDays(3))
+    expect(compared?.days.map(({ on }) => on)).toStrictEqual(days)
   })
 
   it('says nothing about a project that only got another place because others moved', () => {

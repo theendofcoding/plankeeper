@@ -136,13 +136,15 @@ const placedIn = (plan: PlanOfDay, projectId: string): Placed | null => {
   return entry ? { entry, place: placeIn(plan, entry) } : null
 }
 
+const DELIVERED: PlanChange = { kind: 'delivered' }
 const changesFrom = (before: Placed | null, after: Placed | null): PlanChange[] => {
   if (!after) {
     return []
   }
   const { entry: now } = after
   if (!before) {
-    return now.isGone ? [] : [{ kind: 'added' }]
+    const isDelivered = now.finishedOn !== null
+    return now.isGone ? [] : [{ kind: 'added' }, ...(isDelivered ? [DELIVERED] : [])]
   }
   const { entry: last } = before
   if (now.isGone !== last.isGone) {
@@ -179,20 +181,38 @@ const changesFrom = (before: Placed | null, after: Placed | null): PlanChange[] 
   return changes.filter((one) => one !== false)
 }
 
-/** The days on which the plan of a project changed, the latest first. */
-export const changesByDay = (
-  projectId: string,
-  history: readonly PlanEntry[],
-): { on: Day; changes: PlanChange[]; reason: string }[] => {
-  const first = firstDayOf(history)
-  return history
-    .filter((entry) => entry.projectId === projectId && entry.on !== first)
+export type ChangedDay = { on: Day; changes: PlanChange[]; reason: string }
+
+/** Puts the plan of a day together once, for all the projects that ask for it. */
+const plansOf = (history: readonly PlanEntry[]): ((day: Day) => PlanOfDay) => {
+  const known = new Map<Day, PlanOfDay>()
+  return (day) => {
+    const plan = known.get(day) ?? planOn(history, day)
+    known.set(day, plan)
+    return plan
+  }
+}
+
+/**
+ * The days on which one of these projects changed, or for which someone gave a reason, the latest
+ * first. The first day of the history has no day before it.
+ */
+const changedDays = (
+  entries: readonly PlanEntry[],
+  planAt: (day: Day) => PlanOfDay,
+): ChangedDay[] =>
+  entries
     .toSorted((one, other) => other.on.localeCompare(one.on))
-    .map(({ on, reason }) => {
-      const before = placedIn(planOn(history, addDays(on, -1)), projectId)
-      return { on, reason, changes: changesFrom(before, placedIn(planOn(history, on), projectId)) }
+    .map(({ projectId, on, reason }) => {
+      const before = placedIn(planAt(addDays(on, -1)), projectId)
+      return { on, reason, changes: changesFrom(before, placedIn(planAt(on), projectId)) }
     })
-    .filter(({ changes }) => changes.length > 0)
+    .filter(({ changes, reason }) => changes.length > 0 || reason !== '')
+
+export const changesByDay = (projectId: string, history: readonly PlanEntry[]): ChangedDay[] => {
+  const first = firstDayOf(history)
+  const entries = history.filter((one) => one.projectId === projectId && one.on !== first)
+  return changedDays(entries, plansOf(history))
 }
 
 /** A project on two days. `null` when the plan did not have it yet. */
@@ -201,9 +221,8 @@ export type Compared = {
   before: Placed | null
   after: Placed
   changes: PlanChange[]
-  /** The last day on which it changed in between. */
-  lastOn: Day | null
-  reasons: { on: Day; reason: string }[]
+  /** The days in between on which it changed, the latest first. */
+  days: ChangedDay[]
 }
 
 /** What became of the projects that a period had on one of two days, in the order of the later day. */
@@ -213,7 +232,8 @@ export const comparePlans = (
   from: Day,
   to: Day,
 ): Compared[] => {
-  const [then, now] = [planOn(history, from), planOn(history, to)]
+  const planAt = plansOf(history)
+  const [then, now] = [planAt(from), planAt(to)]
   const isIn = (one: Placed | null): boolean =>
     one?.entry.periodId === periodId && !one.entry.isGone
   return [...now.keys()]
@@ -222,20 +242,11 @@ export const comparePlans = (
       if (!after || (!isIn(before) && !isIn(after))) {
         return []
       }
-      const days = history
-        .filter((one) => one.projectId === projectId && one.on > from && one.on <= to)
-        .toSorted((one, other) => one.on.localeCompare(other.on))
-        .map(({ on, reason }) => ({ on, reason }))
-      return [
-        {
-          projectId,
-          before,
-          after,
-          changes: changesFrom(before, after),
-          lastOn: days.at(-1)?.on ?? null,
-          reasons: days.filter(({ reason }) => reason !== ''),
-        },
-      ]
+      const entries = history.filter(
+        (one) => one.projectId === projectId && one.on > from && one.on <= to,
+      )
+      const days = changedDays(entries, planAt)
+      return [{ projectId, before, after, changes: changesFrom(before, after), days }]
     })
     .toSorted(
       byFirstDifference(
@@ -243,4 +254,21 @@ export const comparePlans = (
         (one, other) => one.after.entry.rank - other.after.entry.rank,
       ),
     )
+}
+
+/** What became of a project in a period, when that is more than another date. */
+export type Fate = 'canceled' | 'left' | 'delivered' | 'reopened' | 'added' | 'came' | 'restored'
+
+/** The one that matters most comes first. */
+export const fatesOf = ({ after, changes }: Compared, periodId: string): Fate[] => {
+  const hasOne = (wanted: PlanChange['kind']): boolean =>
+    changes.some(({ kind }) => kind === wanted)
+  if (hasOne('canceled')) {
+    return ['canceled']
+  }
+  if (after.entry.periodId !== periodId) {
+    return ['left']
+  }
+  const fates = ['delivered', 'reopened', 'added', 'restored'] as const
+  return [...fates.filter((kind) => hasOne(kind)), ...(hasOne('period') ? ['came' as const] : [])]
 }

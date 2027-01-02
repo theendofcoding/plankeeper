@@ -5,12 +5,22 @@ import {
   changesByDay,
   type Compared,
   comparePlans,
+  type Fate,
+  fatesOf,
   firstDayOf,
   type PlanChange,
   type PlanEntry,
 } from '../core/history.ts'
 import type { Period, PlannedProject } from '../core/model.ts'
-import { Field, listOf, peopleText, periodLabel, plural, sentence, spanText } from './parts.tsx'
+import {
+  listOf,
+  peopleText,
+  periodLabel,
+  plural,
+  SavedInput,
+  sentence,
+  spanText,
+} from './parts.tsx'
 import { changesHref, focusSoon, goTo, planHref, projectHref } from './route.ts'
 import type { Selection } from './useSelection.ts'
 import type { Workspace } from './useWorkspace.ts'
@@ -21,7 +31,14 @@ const FIRST_DAYS = 3
 /** What it was, and what it is now. */
 const FromTo = ({ from, to }: { from: ReactNode; to: ReactNode }): ReactElement => (
   <>
-    <del>{from}</del> <ins>{to}</ins>
+    <del>
+      <span className="unseen">was </span>
+      {from}
+    </del>{' '}
+    <ins>
+      <span className="unseen">now </span>
+      {to}
+    </ins>
   </>
 )
 
@@ -30,12 +47,16 @@ const Reason = ({
   on,
   reason,
   name,
-  workspace: { planStore, run },
+  hasDay = false,
+  workspace: { planStore, run, today },
 }: Pick<PlanEntry, 'projectId' | 'on' | 'reason'> & {
   /** For who cannot see what it is next to. */
   name: string
+  /** Whether it says for which day it is, next to others. */
+  hasDay?: boolean
   workspace: Workspace
 }): ReactElement => {
+  const what = hasDay ? `${formatDay(on, today)}, ${name}` : name
   const [isEditing, setIsEditing] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -50,15 +71,21 @@ const Reason = ({
         onSubmit={(event) => {
           event.preventDefault()
           const next = inputRef.current?.value.trim() ?? ''
-          if (next !== reason) {
-            void run(async () => planStore.saveReason(projectId, on, next))
+          if (next === reason) {
+            close()
+            return
           }
-          close()
+          void run(async () => planStore.saveReason(projectId, on, next)).then((outcome) => {
+            // Otherwise, what someone wrote would be gone.
+            if (outcome === 'saved') {
+              close()
+            }
+          })
         }}
       >
         <input
           ref={inputRef}
-          aria-label={`Why ${name} changed`}
+          aria-label={`Why ${name} changed${hasDay ? ` on ${formatDay(on, today)}` : ''}`}
           placeholder="Why did it change?"
           defaultValue={reason}
           maxLength={200}
@@ -77,18 +104,23 @@ const Reason = ({
   }
   return (
     <p className="reason">
-      {reason !== '' && <span>{reason}</span>}
+      {reason !== '' && (
+        <span>
+          {hasDay && `${formatDay(on, today)}: `}
+          {reason}
+        </span>
+      )}
       <button
         ref={buttonRef}
         type="button"
         className="quiet"
-        aria-label={`${reason === '' ? 'Add a reason' : 'Edit the reason'} for ${name}`}
+        aria-label={`${reason === '' ? 'Add a reason' : 'Edit the reason'} for ${what}`}
         onClick={() => {
           setIsEditing(true)
           focusSoon(() => inputRef.current)
         }}
       >
-        {reason === '' ? 'Add a reason' : 'Edit'}
+        {reason === '' ? `Add a reason${hasDay ? ` for ${formatDay(on, today)}` : ''}` : 'Edit'}
       </button>
     </p>
   )
@@ -237,26 +269,18 @@ const datesText = ({ startOn, dueOn }: PlanEntry, today: Day): string => {
 
 /** What became of a project in this period, when that is more than another date. */
 const fateText = (
-  { before, after, changes }: Compared,
-  period: Period,
-  workspace: Workspace,
-): string | null => {
-  const kinds = changes.map(({ kind }) => kind)
-  if (kinds.includes('canceled')) {
-    return 'Canceled'
+  fate: Fate,
+  { before, after }: Compared,
+  { periods, teams }: Workspace,
+): string => {
+  const nameOf = (id: string | null): string => {
+    const found = periods.find((one) => one.id === id)
+    return found ? periodLabel(found, teams) : id === null ? 'the backlog' : 'another period'
   }
-  const nameOfPeriod = (id: string | null): string => {
-    const found = workspace.periods.find((one) => one.id === id)
-    return found ? periodLabel(found, workspace.teams) : id === null ? 'the backlog' : 'elsewhere'
+  if (fate === 'left') {
+    return `Moved to ${nameOf(after.entry.periodId)}`
   }
-  if (after.entry.periodId !== period.id) {
-    return `Moved to ${nameOfPeriod(after.entry.periodId)}`
-  }
-  if (kinds.includes('period')) {
-    return `Came from ${nameOfPeriod(before?.entry.periodId ?? null)}`
-  }
-  const other = kinds.find((kind) => ['added', 'delivered', 'reopened', 'restored'].includes(kind))
-  return other === undefined ? null : sentence(other)
+  return fate === 'came' ? `Came from ${nameOf(before?.entry.periodId ?? null)}` : sentence(fate)
 }
 
 const ComparedTable = ({
@@ -282,15 +306,17 @@ const ComparedTable = ({
       </thead>
       <tbody>
         {rows.map((row) => {
-          const { projectId, before, after, changes, reasons, lastOn } = row
+          const { projectId, before, after, changes, days } = row
           const { entry } = after
           const priority = changes.find((one) => one.kind === 'priority')
           const people = changes.find((one) => one.kind === 'people')
           const issues = changes.find((one) => one.kind === 'issues')
           const areDatesMoved = changes.some(({ kind }) => kind === 'start' || kind === 'end')
-          const fate = fateText(row, period, workspace)
-          const last = lastOn !== null && changes.length > 0 ? [{ on: lastOn, reason: '' }] : []
-          const whys = reasons.length > 0 ? reasons : last
+          const [last] = days
+          // The latest change can need one too, also when an earlier one has it.
+          const whys = days
+            .filter((day) => day.reason !== '' || (day === last && changes.length > 0))
+            .toReversed()
           const isHere = projects.some(({ project }) => project.id === projectId)
           const dates = datesText(entry, today)
           const who = peopleText(entry.personIds, nameOf)
@@ -307,11 +333,14 @@ const ComparedTable = ({
               </td>
               <td>
                 {isHere ? <a href={projectHref(projectId)}>{entry.title}</a> : entry.title}
-                {fate !== null && <b>{fate}</b>}
+                {fatesOf(row, period.id).map((fate) => (
+                  <b key={fate}>{fateText(fate, row, workspace)}</b>
+                ))}
                 {whys.map(({ on, reason }) => (
                   <Reason
                     key={on}
                     {...{ projectId, on, reason, workspace }}
+                    hasDay={reason !== '' || whys.length > 1}
                     name={`“${entry.title}”`}
                   />
                 ))}
@@ -340,20 +369,19 @@ const ComparedTable = ({
 
 /** "3 projects changed, 1 was added, and 1 was canceled." */
 const summaryOf = (rows: readonly Compared[], period: Period): string => {
-  const isKind = (row: Compared, kind: PlanChange['kind']): boolean =>
-    row.changes.some((one) => one.kind === kind)
-  const count = (isIt: (row: Compared) => boolean, text: string): string[] => {
-    const found = rows.filter((row) => isIt(row)).length
-    return found === 0 ? [] : [`${found} ${found === 1 ? 'was' : 'were'} ${text}`]
+  const count = (fates: readonly Fate[], text: string): string[] => {
+    const found = rows.filter((row) => fatesOf(row, period.id).some((one) => fates.includes(one)))
+    return found.length === 0
+      ? []
+      : [`${found.length} ${found.length === 1 ? 'was' : 'were'} ${text}`]
   }
-  const isOut = ({ after }: Compared): boolean => after.entry.periodId !== period.id
-  const fates = [
-    ...count((row) => isKind(row, 'delivered'), 'delivered'),
-    ...count((row) => isKind(row, 'added') || (isKind(row, 'period') && !isOut(row)), 'added'),
-    ...count((row) => isKind(row, 'period') && isOut(row), 'moved out'),
-    ...count((row) => isKind(row, 'canceled'), 'canceled'),
-  ]
-  return `${listOf([`${plural(rows.length, 'project')} changed`, ...fates])}.`
+  return `${listOf([
+    `${plural(rows.length, 'project')} changed`,
+    ...count(['delivered'], 'delivered'),
+    ...count(['added', 'came', 'restored'], 'added'),
+    ...count(['left'], 'moved out'),
+    ...count(['canceled'], 'canceled'),
+  ])}.`
 }
 
 /** The plan of a period now, next to what it was on an earlier day. */
@@ -376,7 +404,10 @@ export const ChangesView = ({
     { name: '2 weeks', day: addDays(today, -14) },
     { name: '4 weeks', day: addDays(today, -28) },
     { name: `Start of ${period.name}`, day: period.startOn },
-  ].filter(({ day }) => day >= first && day < today)
+  ].filter(
+    ({ day }, index, all) =>
+      day >= first && day < today && all.findIndex((one) => one.day === day) === index,
+  )
   const compared = comparePlans(history, period.id, since, today)
   const changed = compared.filter(({ changes }) => changes.length > 0)
   const same = compared.filter(({ changes }) => changes.length === 0)
@@ -404,20 +435,17 @@ export const ChangesView = ({
                 ))}
               </nav>
             )}
-            <Field label="Since">
-              <input
-                type="date"
-                key={since}
-                defaultValue={since}
-                min={first}
-                max={yesterday}
-                onChange={({ target: { value } }) => {
-                  if (value >= first && value <= yesterday) {
-                    goTo(changesHref(period.id, value))
-                  }
-                }}
-              />
-            </Field>
+            <SavedInput
+              label="Since"
+              type="date"
+              value={since}
+              required
+              min={first}
+              max={yesterday}
+              onSave={(day) => {
+                goTo(changesHref(period.id, day))
+              }}
+            />
           </div>
         )}
       </div>
