@@ -23,7 +23,7 @@ import type {
 type IssueFields = Pick<Issue, 'title' | 'description' | 'assigneeId'>
 export type ProjectFields = Omit<
   Project,
-  'id' | 'key' | 'url' | 'sourceId' | 'canDelete' | 'waitsForIds'
+  'id' | 'key' | 'url' | 'sourceId' | 'canDelete' | 'blockedByIds' | 'relatedIds'
 >
 
 /** A change that is not saved, for a reason that someone can do something about. Screens show it. */
@@ -70,11 +70,6 @@ export type Tracker = {
     /** Those in the description. The adapter uploads them, and puts their new address in the text. */
     images?: readonly NewImage[],
   ) => Promise<void>
-  /**
-   * Makes a project wait for another one, or not anymore. When that is so already, nothing changes. The
-   * screens offer no circle, but a tracker may still refuse one.
-   */
-  setWaitsFor: (id: string, otherId: string, isWaiting: boolean) => Promise<void>
   /** As with a project, rejects with a `Refusal` when the assignee has no access there. */
   createIssue: (
     projectId: string,
@@ -89,8 +84,16 @@ export type Tracker = {
   ) => Promise<void>
   moveIssue: (id: string, to: Status) => Promise<void>
   /**
-   * From here on, `id` can be that of a project too. A canceled one stays in the tracker, and this
-   * tool leaves it out. The issues of a canceled project do not change.
+   * From here on, `id` can be that of a project too. Says that the other one blocks this one, or not
+   * anymore. When that is so already, nothing changes. The screens offer no circle, but a tracker may
+   * still refuse one.
+   */
+  setBlockedBy: (id: string, otherId: string, isBlocked: boolean) => Promise<void>
+  /** The same for a link that both have. */
+  setRelated: (id: string, otherId: string, isRelated: boolean) => Promise<void>
+  /**
+   * A canceled one stays in the tracker, and this tool leaves it out. The issues of a canceled
+   * project do not change.
    */
   cancel: (id: string) => Promise<void>
   /** Takes back a `cancel`, with the status from before. */

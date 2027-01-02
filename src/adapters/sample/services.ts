@@ -1,5 +1,6 @@
 import { type Day, dayOf } from '../../core/day.ts'
 import { type Issue, plain, type Project } from '../../core/model.ts'
+import { type Linked, withoutRelations, withRelation } from '../../core/relations.ts'
 import type { Services, SourceStore, Tracker } from '../../ports.ts'
 import { GITHUB } from '../github/logo.ts'
 import { changeOne } from '../lists.ts'
@@ -23,6 +24,14 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
 
   const changeIssue = (id: string, fields: (issue: Issue) => Partial<Issue>): void => {
     data.issues = changeOne(data.issues, (one) => one.id === id, fields)
+  }
+
+  const changeAny = (id: string, fields: (one: Issue | Project) => Partial<Linked>): void => {
+    if (data.issues.some((one) => one.id === id)) {
+      changeIssue(id, fields)
+    } else {
+      data.projects = changeOne(data.projects, (one) => one.id === id, fields)
+    }
   }
 
   const tracker: Tracker = {
@@ -63,7 +72,8 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
         sourceId,
         description: '',
         canDelete: true,
-        waitsForIds: [],
+        blockedByIds: [],
+        relatedIds: [],
         ...fields,
       }
       data.projects = [...data.projects, project]
@@ -74,16 +84,6 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
         data.projects,
         (one) => one.id === id,
         () => fields,
-      )
-    },
-    setWaitsFor: async (id, otherId, isWaiting) => {
-      data.projects = changeOne(
-        data.projects,
-        (one) => one.id === id,
-        ({ waitsForIds }) => {
-          const others = waitsForIds.filter((one) => one !== otherId)
-          return { waitsForIds: isWaiting ? [...others, otherId] : others }
-        },
       )
     },
     createIssue: async (projectId, { title, assigneeId, sourceId }) => {
@@ -98,6 +98,8 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
         createdOn: today(),
         createdAt: new Date().toISOString(),
         statusChanges: [],
+        blockedByIds: [],
+        relatedIds: [],
       }
       data.issues = [...data.issues, issue]
       return issue
@@ -110,6 +112,21 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
         statusChanges: [...statusChanges, { on: today(), to }],
       }))
     },
+    setBlockedBy: async (id, otherId, isBlocked) => {
+      changeAny(id, ({ blockedByIds }) => ({
+        blockedByIds: withRelation(blockedByIds, otherId, isBlocked),
+      }))
+    },
+    setRelated: async (id, otherId, isRelated) => {
+      for (const [one, other] of [
+        [id, otherId],
+        [otherId, id],
+      ] as const) {
+        changeAny(one, ({ relatedIds }) => ({
+          relatedIds: withRelation(relatedIds, other, isRelated),
+        }))
+      }
+    },
     cancel: async (id) => {
       canceled = [...canceled, id]
     },
@@ -117,8 +134,10 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
       canceled = canceled.filter((one) => one !== id)
     },
     remove: async (id) => {
-      data.projects = data.projects.filter((one) => one.id !== id)
-      data.issues = data.issues.filter((one) => one.id !== id)
+      const without = <One extends Issue | Project>(all: readonly One[]): One[] =>
+        all.filter((one) => one.id !== id).map((one) => ({ ...one, ...withoutRelations(one, id) }))
+      data.projects = without(data.projects)
+      data.issues = without(data.issues)
     },
     loadDetails: async (id, count) => {
       const all = data.comments[id] ?? []

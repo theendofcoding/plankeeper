@@ -457,6 +457,8 @@ const laterTexts = (projectId: string, howMany: number, workspace: Workspace): s
     createdOn: today,
     createdAt: '',
     statusChanges: [],
+    blockedByIds: [],
+    relatedIds: [],
   }
   return finishTexts(
     planned,

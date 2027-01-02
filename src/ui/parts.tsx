@@ -29,6 +29,7 @@ import {
   type Team,
 } from '../core/model.ts'
 import type { Progress } from '../core/progress.ts'
+import { openBlockers } from '../core/relations.ts'
 import type { Signal } from '../core/signals.ts'
 import type { Finish, Overload, Shortage } from '../core/staffing.ts'
 import { supportOf, timeOffOf } from '../core/team.ts'
@@ -137,17 +138,17 @@ export const shortText = ({ needs, has, isOff, isOnSupport }: Shortage): string 
 export const endDayText = (day: Day, isAtBest: boolean, today: Day): string =>
   `${formatDay(day, today)}${isAtBest ? ' at best' : ''}`
 
-/** What is wrong with a project that waits for another one, to go after its name. */
+/** What is wrong with a project that another one blocks, to go after its name. */
 export const waitText = (wait: Wait, today: Day, title = `“${wait.on.project.title}”`): string => {
   switch (wait.problem) {
     case 'circle': {
-      return `waits in a circle with ${title}`
+      return `is blocked by ${title}, and blocks it too`
     }
     case 'started': {
       return `started before ${title} was delivered`
     }
     case 'no-end': {
-      return `waits for ${title}, which has no end date`
+      return `is blocked by ${title}, which has no end date`
     }
     case 'early': {
       return `starts before ${title} ends, ${endDayText(wait.until, wait.isAtBest, today)}`
@@ -189,7 +190,7 @@ export const signalText = (signal: Signal, today: Day): string => {
       return 'Ends after the period'
     }
     case 'waits': {
-      return sentence(waitText(signal.wait, today))
+      return sentence(waitText(signal.wait, today).replace(/^is /u, ''))
     }
   }
 }
@@ -269,6 +270,13 @@ export const waitingText = (issue: Issue, days: number): string => {
     return `${plural(days, 'day')} ${STATUS_LABELS[status].toLowerCase()}`
   }
   return days === 0 ? 'Blocked today' : `Blocked for ${plural(days, 'day')}`
+}
+
+/** What an open issue has to wait for: "Blocked by #12 and #14". Empty when nothing blocks it. */
+export const blockersText = (issue: Issue, projects: readonly PlannedProject[]): string => {
+  const keys =
+    currentStatus(issue) === 'done' ? [] : openBlockers(issue, projects).map(({ key }) => key)
+  return keys.length === 0 ? '' : `Blocked by ${listOf(keys)}`
 }
 
 /** "2 projects at once from Mar 2, and the limit is 1" */

@@ -1562,64 +1562,196 @@ it('folds a long description on the page of a project, and not in an issue', asy
   expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
 })
 
-it('says what a project waits for, warns about the dates, and undoes it', async () => {
+/** Opens the form of the part with the relations, and chooses one. */
+const relate = async (user: UserEvent, relation: string, title: string): Promise<void> => {
+  await user.click(screen.getByRole('button', { name: 'Add relation' }))
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Relation' }), relation)
+  await user.click(screen.getByRole('combobox', { name: /^(Issue|Project)$/u }))
+  await user.click(
+    within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${title}`, 'u') }),
+  )
+}
+const related = (relation: string): string[] => {
+  const group = screen.queryByRole('group', { name: relation })
+  return group === null
+    ? []
+    : within(group)
+        .getAllByRole('link')
+        .map(({ textContent }) => textContent)
+}
+
+it('says what blocks a project, warns about the dates, and undoes it', async () => {
   const [next, first] = ['Sign in with a passkey', 'File uploads on the new storage']
   const { project } = await projectCalled(next)
-  const { project: other } = await projectCalled(first)
   const user = await open(projectHref(project.id), next)
-  const waiting = async (): Promise<string[]> => (await projectCalled(next)).project.waitsForIds
-  const button = (): HTMLElement => screen.getByRole('button', { name: /^Waits for/u })
-  expect(button().textContent).toBe('No other project')
-  await user.click(button())
-  // On its name, where people click.
-  await user.click(screen.getByText(first, { selector: 'label *' }))
+  expect(related('Blocked by')).toStrictEqual([])
+  await relate(user, 'Blocked by', first)
   await screen.findByText(
-    new RegExp(String.raw`^“${next}” now waits for “${first}”\. It starts before that ends, `),
+    new RegExp(String.raw`^“${next}” is now blocked by “${first}”\. It starts before that ends, `),
   )
-  expect(await waiting()).toStrictEqual([other.id])
-  screen.getByRole('link', { name: first })
+  expect(related('Blocked by')).toStrictEqual([first])
   screen.getByText(new RegExp(`^Starts before “${first}” ends, `), { selector: '.signals li' })
   await user.click(screen.getByRole('button', { name: 'Undo', hidden: true }))
-  await waitFor(async () => {
-    expect(await waiting()).toStrictEqual([])
+  await waitFor(() => {
+    expect(related('Blocked by')).toStrictEqual([])
   })
 })
 
-it('does not say when a project could finish while it waits for one without an end', async () => {
+it('shows both ends of a relation, and removes it from either one', async () => {
+  const [one, other] = ['Dark mode for reports', 'Sharing outside the company']
+  const { project } = await projectCalled(one)
+  const { project: second } = await projectCalled(other)
+  const user = await open(projectHref(project.id), one)
+  await relate(user, 'Blocks', other)
+  await screen.findByText(`“${one}” now blocks “${other}”.`)
+  expect(related('Blocks')).toStrictEqual([other])
+  await user.click(screen.getByRole('button', { name: 'Undo', hidden: true }))
+  await waitFor(() => {
+    expect(related('Blocks')).toStrictEqual([])
+  })
+  await relate(user, 'Blocks', other)
+  await screen.findByText(`“${one}” now blocks “${other}”.`)
+  await relate(user, 'Relates to', other)
+  await screen.findByText(`“${one}” now relates to “${other}”.`)
+  expect([related('Blocks'), related('Relates to')]).toStrictEqual([[other], [other]])
+  cleanup()
+  await open(projectHref(second.id), other)
+  expect([related('Blocked by'), related('Relates to')]).toStrictEqual([[one], [one]])
+  await user.click(screen.getByRole('button', { name: `Remove “${one}” from “Blocked by”` }))
+  await screen.findByText(`“${other}” is no longer blocked by “${one}”.`)
+  await user.click(screen.getByRole('button', { name: `Remove “${one}” from “Relates to”` }))
+  await screen.findByText(`“${other}” no longer relates to “${one}”.`)
+  expect((await projectCalled(one)).project.relatedIds).toStrictEqual([])
+  await user.click(screen.getByRole('button', { name: 'Undo', hidden: true }))
+  await waitFor(async () => {
+    expect((await projectCalled(one)).project.relatedIds).toStrictEqual([second.id])
+  })
+  expect(related('Relates to')).toStrictEqual([one])
+})
+
+it('links issues, also of different projects, and says on the board what blocks one', async () => {
+  const { issues } = await services.tracker.load()
+  const [one, other] = ['Update the help page', 'Suggest a spelling']
+  const issue = issues.find(({ title }) => title === one)
+  const blocker = issues.find(({ title }) => title === other)
+  const user = await open(issueHref(issue?.id ?? ''), one)
+  await relate(user, 'Blocked by', other)
+  await screen.findByText(`“${one}” is now blocked by “${other}”.`)
+  const cardText = async (): Promise<string> => {
+    cleanup()
+    await open('#board', 'Core team board')
+    return screen.getByRole('button', { name: one }).closest('li')?.textContent ?? ''
+  }
+  expect(await cardText()).toContain(`Blocked by ${blocker?.key ?? ''}`)
+  await services.tracker.moveIssue(blocker?.id ?? '', 'done')
+  expect(await cardText()).not.toContain('Blocked by')
+})
+
+it('says how many relations are not in this tool', async () => {
+  const { project } = await projectCalled('Dark mode for reports')
+  await services.tracker.setBlockedBy(project.id, 'elsewhere-1', true)
+  const { project: other } = await projectCalled('Sharing outside the company')
+  await services.tracker.setRelated(project.id, other.id, true)
+  const load = services.tracker.load
+  services.tracker.load = async () => {
+    const all = await load()
+    return { ...all, projects: all.projects.filter(({ id }) => id !== other.id) }
+  }
+  await open(projectHref(project.id), project.title)
+  screen.getByText('2 are not in this tool.')
+})
+
+it('does not say when a project could finish while one without an end blocks it', async () => {
   const [next, first] = ['Import from spreadsheets', 'Sharing outside the company']
   const { project } = await projectCalled(next)
   const { project: other } = await projectCalled(first)
   await open(projectHref(project.id), next)
   expect(screen.getAllByText(/^Could finish /u).length).toBeGreaterThan(0)
   cleanup()
-  await services.tracker.setWaitsFor(project.id, other.id, true)
+  await services.tracker.setBlockedBy(project.id, other.id, true)
   await open(projectHref(project.id), next)
   screen.getByText('No end date yet')
   expect(screen.queryByText(/^Could finish /u)).toBeNull()
 })
 
-it('offers no project that would make a circle, and names what waits for this one', async () => {
+it('offers nothing that would make a circle, and nothing that is over', async () => {
   const [first, next] = ['Team invitations without support', 'Activity history for admins']
   const { project } = await projectCalled(first)
   const user = await open(projectHref(project.id), first)
-  screen.getByText('Waiting for this one')
-  screen.getByRole('link', { name: next })
-  await user.click(screen.getByRole('button', { name: /^Waits for/u }))
-  expect(screen.queryByRole('checkbox', { name: next })).toBeNull()
-  screen.getByRole('checkbox', { name: 'Security audit export' })
-  // Delivered, so there is nothing to wait for.
-  expect(screen.queryByRole('checkbox', { name: 'New billing emails' })).toBeNull()
+  expect(related('Blocks')).toStrictEqual([next])
+  await user.click(screen.getByRole('button', { name: 'Add relation' }))
+  const offered = async (relation: string, text: string): Promise<number> => {
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Relation' }), relation)
+    const field = screen.getByRole('combobox', { name: 'Project' })
+    await user.clear(field)
+    await user.type(field, text)
+    await screen.findByText(new RegExp(String.raw`found$|“${text}”\.( One that is|$)`, 'u'), {
+      selector: '[role=status]',
+    })
+    return within(screen.getByRole('listbox')).queryAllByRole('option').length
+  }
+  expect(await offered('Blocked by', next)).toBe(0)
+  expect(await offered('Blocked by', 'Security audit')).toBe(1)
+  expect(await offered('Blocked by', 'New billing emails')).toBe(0)
+  expect(await offered('Relates to', 'New billing emails')).toBe(1)
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('combobox', { name: 'Relation' })).toBeNull()
 })
 
-it('shows what a project waited for again when it could not be saved', async () => {
+it('offers only a link for something that is over', async () => {
+  const { issues } = await services.tracker.load()
+  const title = 'Update the help page'
+  const issue = issues.find((one) => one.title === title)
+  await services.tracker.moveIssue(issue?.id ?? '', 'done')
+  const user = await open(issueHref(issue?.id ?? ''), title)
+  await user.click(screen.getByRole('button', { name: 'Add relation' }))
+  const choice = within(screen.getByRole('combobox', { name: 'Relation' }))
+  expect(choice.getAllByRole('option').map(({ textContent }) => textContent)).toStrictEqual([
+    'Relates to',
+  ])
+})
+
+it('says so when there is nothing to choose', async () => {
+  const { project } = await projectCalled('Dark mode for reports')
+  const load = services.tracker.load
+  services.tracker.load = async () => ({ ...(await load()), projects: [project] })
+  const user = await open(projectHref(project.id), project.title)
+  await user.click(screen.getByRole('button', { name: 'Add relation' }))
+  screen.getByText('There is no other project to choose.')
+  expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull()
+})
+
+it('keeps the list of a new relation open until someone is done with it', async () => {
+  const { issues, project } = await projectCalled('Security audit export')
+  const [issue] = issues
+  const user = await open(projectHref(project.id), project.title)
+  await user.click(screen.getByRole('button', { name: 'Add relation' }))
+  globalThis.location.hash = issueHref(issue?.id ?? '')
+  const dialog = within(await screen.findByRole('dialog'))
+  await user.click(dialog.getByRole('button', { name: 'Add relation' }))
+  // The page below has the same form, and keeps its own.
+  const choice = dialog.getByRole('combobox', { name: 'Relation' })
+  await waitFor(() => {
+    expect(document.activeElement).toBe(choice)
+  })
+  await user.click(dialog.getByRole('combobox', { name: 'Issue' }))
+  await user.click(dialog.getByRole('heading', { name: 'Comments' }))
+  dialog.getByRole('listbox')
+  choice.focus()
+  await user.keyboard('{Escape}')
+  expect(dialog.queryByRole('listbox')).toBeNull()
+  // Only the form is gone.
+  dialog.getByRole('button', { name: 'Add relation' })
+})
+
+it('shows a relation again when it could not be saved', async () => {
   const [next, first] = ['Activity history for admins', 'Team invitations without support']
   const { project } = await projectCalled(next)
-  services.tracker.setWaitsFor = async () => {
+  services.tracker.setBlockedBy = async () => {
     throw new Error('No answer')
   }
   const user = await open(projectHref(project.id), next)
-  await user.click(screen.getByRole('button', { name: /^Waits for/u }))
-  await user.click(screen.getByRole('checkbox', { name: 'No other project' }))
+  await user.click(screen.getByRole('button', { name: `Remove “${first}” from “Blocked by”` }))
   await screen.findByText('That change could not be saved. Try again.')
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: first }).checked).toBe(true)
+  expect(related('Blocked by')).toStrictEqual([first])
 })

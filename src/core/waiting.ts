@@ -11,7 +11,7 @@ export const waitsFor = (
   projects: readonly PlannedProject[],
 ): PlannedProject[] =>
   projects.filter(
-    (one) => project.waitsForIds.includes(one.project.id) && one.project.finishedOn === null,
+    (one) => project.blockedByIds.includes(one.project.id) && one.project.finishedOn === null,
   )
 
 /** The unfinished projects that this one holds up. */
@@ -20,7 +20,7 @@ export const heldUpBy = (
   projects: readonly PlannedProject[],
 ): PlannedProject[] =>
   projects.filter(
-    (one) => one.project.waitsForIds.includes(project.id) && one.project.finishedOn === null,
+    (one) => one.project.blockedByIds.includes(project.id) && one.project.finishedOn === null,
   )
 
 /** Whether a project waits for another one, also through others. */

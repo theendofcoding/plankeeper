@@ -21,9 +21,9 @@ export type Option = {
   name: string
   detail?: string | null
   note?: string | null
-  /** It is there already, so nobody can add it again. */
-  isAdded?: boolean
 }
+
+const isNever = (): boolean => false
 
 export const Finder = <T extends { id: string }>({
   label,
@@ -34,10 +34,12 @@ export const Finder = <T extends { id: string }>({
   suggestedTitle,
   find,
   show,
+  isAdded = isNever,
   countText,
   nobodyText,
   help,
   failedText,
+  onEscape: leave,
   onAdd,
 }: {
   label: string
@@ -50,18 +52,26 @@ export const Finder = <T extends { id: string }>({
   suggestedTitle: string
   find: (text: string) => Promise<T[]>
   show: (one: T) => Option
+  /** Whether it is there already, so that nobody can add it again. */
+  isAdded?: (one: T) => boolean
   countText: (count: number) => string
   nobodyText: (text: string) => string
   /** Where to go when nothing matches. */
   help?: readonly { text: string; href: string }[]
   failedText: string
+  /**
+   * For a list that is part of the page, which stays open: closing it would move what someone is about
+   * to click.
+   */
+  onEscape?: () => void
   onAdd: (one: T) => void
 }): ReactElement => {
   type Answer = { text: string; found: T[] | 'failed' }
   const id = useId()
   const [text, setText] = useState('')
   const [answer, setAnswer] = useState<Answer | null>(null)
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpenNow, setIsOpenNow] = useState(false)
+  const isOpen = leave !== undefined || isOpenNow
   /** Nothing, until someone types or uses the arrow keys: Enter must not add a stranger. */
   const [active, setActive] = useState(-1)
   const ref = useRef<HTMLDivElement>(null)
@@ -73,7 +83,6 @@ export const Finder = <T extends { id: string }>({
   const isAnswered = asked === '' ? suggested !== null : answer?.text === asked
   const found = (asked === '' ? suggested : answer?.found) ?? []
   const all = found === 'failed' || !isAnswered ? [] : found
-  const isAdded = (one: T): boolean => show(one).isAdded === true
   // Enter adds the first one, so that has to be one that can still be added.
   const shown = all
     .toSorted((one, other) => Number(isAdded(one)) - Number(isAdded(other)))
@@ -91,7 +100,7 @@ export const Finder = <T extends { id: string }>({
   }
   const search = (typed: string): void => {
     setText(typed)
-    setIsOpen(true)
+    setIsOpenNow(true)
     clearTimeout(pauseRef.current)
     const next = typed.trim()
     setActive(next === '' ? -1 : 0)
@@ -109,14 +118,14 @@ export const Finder = <T extends { id: string }>({
     search('')
     inputRef.current?.focus()
     // It would cover what was just added.
-    setIsOpen(false)
+    setIsOpenNow(false)
     onAdd(one)
   }
 
   /** The keyboard can go on to the link in the list. */
   const onLeave = ({ relatedTarget }: FocusEvent): void => {
     if (ref.current?.contains(relatedTarget) !== true) {
-      setIsOpen(false)
+      setIsOpenNow(false)
     }
   }
   const onEscape = (event: KeyboardEvent): void => {
@@ -126,7 +135,8 @@ export const Finder = <T extends { id: string }>({
     // A search field would empty itself too.
     event.preventDefault()
     inputRef.current?.focus()
-    setIsOpen(false)
+    setIsOpenNow(false)
+    leave?.()
   }
   const onKeyDown = (event: KeyboardEvent): void => {
     onEscape(event)
@@ -147,7 +157,7 @@ export const Finder = <T extends { id: string }>({
     }
     event.preventDefault()
     if (!isOpen) {
-      setIsOpen(true)
+      setIsOpenNow(true)
     } else if (shown.length > 0) {
       const next = active === -1 && step === -1 ? shown.length - 1 : active + step
       const place = (next + shown.length) % shown.length
@@ -201,10 +211,10 @@ export const Finder = <T extends { id: string }>({
             search(event.target.value)
           }}
           onFocus={() => {
-            setIsOpen(true)
+            setIsOpenNow(true)
           }}
           onClick={() => {
-            setIsOpen(true)
+            setIsOpenNow(true)
           }}
           onBlur={onLeave}
           onKeyDown={onKeyDown}
@@ -214,7 +224,7 @@ export const Finder = <T extends { id: string }>({
           <div id={`${id}-list`} role="listbox" aria-label={things}>
             {isAnswered &&
               shown.map((one, index) => {
-                const { detail = null, note = null, ...option } = show(one)
+                const { name: title, detail = null, note = null } = show(one)
                 return (
                   <button
                     key={one.id}
@@ -235,7 +245,7 @@ export const Finder = <T extends { id: string }>({
                       add(one)
                     }}
                   >
-                    <b>{option.name}</b>
+                    <b>{title}</b>
                     {detail !== null && <small>{detail}</small>}
                     {note !== null && <small className="note">{note}</small>}
                   </button>

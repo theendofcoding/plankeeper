@@ -91,6 +91,10 @@ export type Issue = {
    * last one has to be the status of today, and the day an issue became done has to be right.
    */
   statusChanges: { on: Day; to: Status }[]
+  /** What has to be done before this one can go on. There can be some that are not here. */
+  blockedByIds: string[]
+  /** Only a link, for who reads it. Each side has the other one. There can be some that are not here. */
+  relatedIds: string[]
 }
 
 /** Lives in the tracker. Adapters leave out those that were canceled. */
@@ -113,8 +117,13 @@ export type Project = {
   dueOn: Day | null
   /** Set by a person. All issues being done does not mean the outcome is delivered. */
   finishedOn: Day | null
-  /** The projects that should end before this one starts. There can be some that are not here. */
-  waitsForIds: string[]
+  /**
+   * What should end before this one starts: mostly projects, and only those count for its dates. There
+   * can be some that are not here.
+   */
+  blockedByIds: string[]
+  /** As with an issue. */
+  relatedIds: string[]
 }
 
 /** A person on a team. They stay on it from one period to the next. */

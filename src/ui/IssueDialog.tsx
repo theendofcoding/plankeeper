@@ -28,6 +28,7 @@ import {
   waitingText,
 } from './parts.tsx'
 import { addIssue, assignIssue, moveIssue, noticeWithout, type Taker } from './planChanges.ts'
+import { Relations } from './Relations.tsx'
 import { Removal } from './Removal.tsx'
 import { projectHref, showWhole } from './route.ts'
 import { TextEditor } from './TextEditor.tsx'
@@ -150,7 +151,9 @@ const IssueView = ({
         </small>
       </aside>
       <div className="issue-texts">
-        <Texts kind="issue" of={issue} team={team} workspace={workspace} />
+        <Texts kind="issue" of={issue} team={team} workspace={workspace}>
+          <Relations of={issue} workspace={workspace} />
+        </Texts>
       </div>
     </div>
   )

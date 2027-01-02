@@ -13,6 +13,7 @@ import {
   type StoredPeriod,
   type Team,
 } from '../../core/model.ts'
+import type { Linked } from '../../core/relations.ts'
 import { DEFAULT_SETTINGS, defaultMember } from '../../core/team.ts'
 
 /**
@@ -87,6 +88,9 @@ type SampleIssue = {
   created?: number
   moves?: [day: number, to: Status][]
   comments?: SampleComment[]
+  /** The title of an issue that comes before it in this list. */
+  blockedBy?: string
+  relatedTo?: string
 }
 
 type SampleComment = [day: number, time: string, who: number, text: string]
@@ -106,7 +110,8 @@ type SampleProject = {
   duration: number | null
   isFirm?: boolean
   /** The title of a project that comes before it in this list. */
-  waitsFor?: string
+  blockedBy?: string
+  relatedTo?: string
   /** When it is not the one of its team. */
   source?: string
   issues: SampleIssue[]
@@ -231,10 +236,19 @@ const PROJECTS: SampleProject[] = [
       {
         title: 'Schedule a weekly export',
         who: 4,
+        relatedTo: 'Export access logs for a date range',
         moves: [[-4, 'in-progress']],
       },
-      { title: 'Test the export with a full year of data', created: -12 },
-      { title: 'Write the guide for the support team', created: -9 },
+      {
+        title: 'Test the export with a full year of data',
+        created: -12,
+        blockedBy: 'Remove personal data from exports',
+      },
+      {
+        title: 'Write the guide for the support team',
+        created: -9,
+        blockedBy: 'Get the auditor to approve the format',
+      },
     ],
   },
   {
@@ -314,7 +328,7 @@ const PROJECTS: SampleProject[] = [
       { title: 'Write new files to both places', who: 4, moves: doneOn(-13, -6) },
       { title: 'Copy existing files', who: 3, moves: [[-5, 'in-progress']] },
       { title: 'Compare both copies every night', who: 4, moves: [[-4, 'in-progress']] },
-      { title: 'Read from the new storage' },
+      { title: 'Read from the new storage', blockedBy: 'Compare both copies every night' },
       { title: 'Move large customers one at a time' },
       { title: 'Tell customers about the new limits' },
       { title: 'Stop writing to the old storage' },
@@ -365,7 +379,7 @@ const PROJECTS: SampleProject[] = [
   },
   {
     title: 'Activity history for admins',
-    waitsFor: 'Team invitations without support',
+    blockedBy: 'Team invitations without support',
     owner: null,
     start: null,
     due: null,
@@ -393,6 +407,7 @@ const PROJECTS: SampleProject[] = [
   },
   {
     title: 'Import from other tools',
+    relatedTo: 'Import from spreadsheets',
     owner: 4,
     start: null,
     due: null,
@@ -455,6 +470,22 @@ export type SampleData = {
   plans: ProjectPlan[]
   /** By the id of their project or issue. */
   comments: Record<string, Comment[]>
+}
+
+/** From titles to ids. A link is on both sides, so the one from before gets it too. */
+const relationsOf = (
+  id: string,
+  { blockedBy, relatedTo }: Pick<SampleIssue, 'blockedBy' | 'relatedTo'>,
+  before: readonly (Issue | Project)[],
+): Omit<Linked, 'id'> => {
+  const related = before.filter(({ title }) => title === relatedTo)
+  for (const one of related) {
+    one.relatedIds.push(id)
+  }
+  return {
+    blockedByIds: before.filter(({ title }) => title === blockedBy).map((one) => one.id),
+    relatedIds: related.map((one) => one.id),
+  }
 }
 
 export const createSampleData = (today: Day): SampleData => {
@@ -563,9 +594,7 @@ export const createSampleData = (today: Day): SampleData => {
       startOn: sample.start === null ? null : workday(sample.start),
       dueOn: sample.due === null ? null : workday(sample.due),
       finishedOn: sample.finished === undefined ? null : day(sample.finished),
-      waitsForIds: data.projects
-        .filter(({ title }) => title === sample.waitsFor)
-        .map(({ id }) => id),
+      ...relationsOf(projectId, sample, data.projects),
     })
     data.comments[projectId] = commentsFrom(sample.comments)
     data.plans.push({
@@ -594,6 +623,7 @@ export const createSampleData = (today: Day): SampleData => {
         createdOn,
         createdAt: momentOf(createdOn, '09:30'),
         statusChanges: (one.moves ?? []).map(([on, to]) => ({ on: day(on), to })),
+        ...relationsOf(names.id, one, data.issues),
       })
       data.comments[names.id] = commentsFrom(one.comments)
     }

@@ -70,7 +70,7 @@ describe('what is wrong', () => {
     const [top, middle, bottom] = [idea('A1'), idea('B2'), idea('C3')]
     const link = (one: PlannedProject, other: PlannedProject): PlannedProject => ({
       ...one,
-      project: { ...one.project, waitsForIds: [other.project.id] },
+      project: { ...one.project, blockedByIds: [other.project.id] },
     })
     const circle = [link(top, middle), link(middle, bottom), link(bottom, top)] as const
     const next = idea('D4', { waitsFor: [top] })
@@ -306,8 +306,8 @@ describe('a suggested schedule', () => {
 
   it('leaves out a circle, and whatever waits for it, but not the others', () => {
     const [top, next] = [idea('A1'), idea('B2')]
-    top.project.waitsForIds = [next.project.id]
-    next.project.waitsForIds = [top.project.id]
+    top.project.blockedByIds = [next.project.id]
+    next.project.blockedByIds = [top.project.id]
     const { placed, unplaced } = suggest([top, next, idea('C3', { waitsFor: [top] }), idea('D4')])
     expect(placed.map((one) => one.planned.project.title)).toStrictEqual(['D4'])
     expect(

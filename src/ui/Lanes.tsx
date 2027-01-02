@@ -23,7 +23,7 @@ import { projectState } from '../core/planning.ts'
 import { areAllDone, progressOn } from '../core/progress.ts'
 import { signalsFor } from '../core/signals.ts'
 import { ALL_DONE } from './ByPriority.tsx'
-import { hasLeft, plural, Signals, waitingText } from './parts.tsx'
+import { blockersText, hasLeft, plural, Signals, waitingText } from './parts.tsx'
 import { moveIssue, type Taker } from './planChanges.ts'
 import { elementWithId, focusSoon, goTo, issueHref, projectHref, slugFor } from './route.ts'
 import { useRemembered } from './useRemembered.ts'
@@ -53,7 +53,7 @@ export const cardId = (issueKey: string): string => `card ${issueKey}`
 const Card = ({
   issue,
   project,
-  workspace: { nameOf, today },
+  workspace: { nameOf, projects, today },
   onDragStart,
   onDragEnd,
 }: {
@@ -66,6 +66,7 @@ const Card = ({
 }): ReactElement => {
   const waiting = daysWaiting(issue, today)
   const movedOn = lastMovedOn(issue)
+  const blockers = blockersText(issue, projects)
   return (
     <li
       className="card"
@@ -111,6 +112,7 @@ const Card = ({
           {waitingText(issue, waiting)}
         </small>
       )}
+      {blockers !== '' && <small>{blockers}</small>}
     </li>
   )
 }

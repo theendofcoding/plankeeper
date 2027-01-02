@@ -1614,38 +1614,83 @@ form.inline .field {
   width: 270px;
   outline: none;
 }
-/* What a project waits for, and what waits for it. */
-.waits {
-  display: grid;
-  gap: 8px;
+/* What blocks an issue or a project, what it blocks, and what it relates to. */
+.relations {
+  container-type: inline-size;
 }
-.waits > b,
-.waits ul {
-  font-size: 14px;
-}
-.waits .choices {
-  width: 100%;
-}
-.waits .choices > .found {
-  width: 100%;
-}
-.waits ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
+.relations ul {
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
-.waits li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+.relations li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: 4px;
+  border-top: 1px solid var(--line);
 }
-.waits li a {
+.relations li a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
-.waits li small {
-  flex: none;
+.relations li a:hover {
+  color: var(--teal);
+  text-decoration: underline;
+}
+.relations li small {
+  grid-area: 2 / 1;
+}
+.relations li button {
+  grid-area: 1 / 2 / span 2;
+  width: 44px;
+  margin-inline-end: -14px;
+  padding: 0;
+  color: var(--soft);
+}
+.relations li button:hover {
+  color: var(--ink);
+}
+.relations li .icon {
+  width: 16px;
+}
+.new-relation {
+  display: grid;
+  gap: 10px 12px;
+  /* Its heading, with the button to cancel, stays in sight above it. */
+  scroll-margin-top: 56px;
+}
+.new-relation small {
+  display: block;
+  margin-top: 4px;
+}
+.new-relation .found small {
+  margin: 0;
+}
+.new-relation .finder {
+  margin: 0;
+  max-width: none;
+}
+/* Above the page, it would be cut off at the bottom of a window. */
+.new-relation .found {
+  position: static;
+  margin-top: 4px;
+  box-shadow: none;
+}
+@container (min-width: 460px) {
+  .relations li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 16px;
+  }
+  .relations li :is(small, button) {
+    grid-area: auto;
+  }
+  .new-relation {
+    grid-template-columns: 170px minmax(0, 1fr);
+    align-items: start;
+  }
 }
 .whose .choices {
   width: 220px;

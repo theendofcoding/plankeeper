@@ -51,6 +51,8 @@ const done = (days: number): Issue => ({
   createdOn: inDays(-20),
   createdAt: '',
   statusChanges: [{ on: inDays(-days), to: 'done' }],
+  blockedByIds: [],
+  relatedIds: [],
 })
 const unfinished = { ...done(0), statusChanges: [] }
 const SLOW = [done(15), done(10), done(5), ...Array.from({ length: 6 }, () => unfinished)]

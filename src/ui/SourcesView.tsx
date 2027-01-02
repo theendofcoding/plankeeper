@@ -84,14 +84,11 @@ const SourceFinder = ({ workspace }: { workspace: Workspace }): ReactElement => 
         }
         suggestedTitle="Recent"
         find={async (text) => sourceStore.find(text)}
-        show={(source) => {
-          const isAdded = isChosen(source)
-          return {
-            name: source.name,
-            note: isAdded ? 'Already added' : isMissing(source) ? 'Removed' : null,
-            isAdded,
-          }
-        }}
+        show={(source) => ({
+          name: source.name,
+          note: isChosen(source) ? 'Already added' : isMissing(source) ? 'Removed' : null,
+        })}
+        isAdded={isChosen}
         countText={(count) => countOf(sourceStore, count)}
         nobodyText={(text) =>
           `No ${one} that you can edit matches “${text}”.${text.includes('/') ? '' : ' Try owner/name.'}`

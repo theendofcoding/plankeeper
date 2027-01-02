@@ -240,7 +240,7 @@ export const ProjectBar = ({
   /** Why its place is later than that of the others. */
   const first = kind === 'loose' ? waitsFor(planned, workspace.projects) : []
   const waits =
-    first.length === 0 ? '' : `. Waits for ${listOf(first.map((one) => `“${one.project.title}”`))}`
+    first.length === 0 ? '' : `. Blocked by ${listOf(first.map((one) => `“${one.project.title}”`))}`
   /** What the color of its edge is about. */
   const why = signalsFor(planned, workspace)
     .map((one) => `. ${signalText(one, workspace.today)}`)

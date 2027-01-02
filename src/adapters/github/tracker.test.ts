@@ -33,6 +33,7 @@ type Fields = {
   assigneeId?: string
   /** As "ana/shop 2". `null` is one that this person cannot see. */
   blockedBy?: (string | null)[]
+  relatesTo?: (string | null)[]
 }
 
 const CATEGORIES: Record<string, string> = {
@@ -73,7 +74,14 @@ type FakeIssue = Place & {
   labels: { nodes: { name: string }[] }
   assignees: { nodes: { id: string; login: string; name: string | null }[] }
   blockedBy: { nodes: (Place | null)[] }
+  relatesTo: { nodes: (Place | null)[] }
 }
+const placesOf = (names: readonly (string | null)[] = []): { nodes: (Place | null)[] } => ({
+  nodes: names.map((one) => {
+    const [repository, number] = (one ?? '').split(' ', 2)
+    return one === null ? null : { number: Number(number), repository: placeOf(repository) }
+  }),
+})
 const issue = (number: number, fields: Fields = {}): FakeIssue => ({
   id: `id-${fields.repo ?? SHOP}-${number}`,
   number,
@@ -99,12 +107,8 @@ const issue = (number: number, fields: Fields = {}): FakeIssue => ({
         ? []
         : [{ id: fields.assigneeId ?? 'u1', login: fields.assignee, name: null }],
   },
-  blockedBy: {
-    nodes: (fields.blockedBy ?? []).map((one) => {
-      const [repository, blocker] = (one ?? '').split(' ', 2)
-      return one === null ? null : { number: Number(blocker), repository: placeOf(repository) }
-    }),
-  },
+  blockedBy: placesOf(fields.blockedBy),
+  relatesTo: placesOf(fields.relatesTo),
 })
 const project = (number: number, fields: Fields = {}): FakeIssue =>
   issue(number, { labels: ['project'], ...fields })
@@ -170,6 +174,14 @@ const page = (repository: string, all: readonly unknown[], after: unknown): Fake
 const issuesIn = (repository: string): FakeIssue[] =>
   github.filter((one) => one.repository.nameWithOwner === repository)
 
+const without = (
+  places: readonly (Place | null)[],
+  { number, repository }: Place,
+): (Place | null)[] =>
+  places.filter(
+    (one) => one?.number !== number || one.repository.databaseId !== repository.databaseId,
+  )
+
 const answer = (name: string, variables: Record<string, unknown>): unknown => {
   const repository = `${String(variables.owner)}/${String(variables.name)}`
   if (gone.includes(repository)) {
@@ -188,11 +200,17 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
               parent?.number === one.number &&
               parent.repository.databaseId === one.repository.databaseId,
           )
-          // The query does not ask for it there.
-          .map((subIssue) => ({ ...subIssue, blockedBy: undefined })),
+          .map((sub) => ({ ...sub, blockedBy: undefined, relatesTo: undefined })),
       },
     }))
     return page(repository, withIssues, variables.after)
+  }
+  if (name === 'Related') {
+    const ids = trusted<string[]>(variables.ids)
+    if (ids.length > 100) {
+      throw new Error('GitHub gives up to a hundred')
+    }
+    return { nodes: ids.map((id) => github.find((one) => one.id === id) ?? null) }
   }
   if (name === 'Changed') {
     const since = String(variables.since)
@@ -292,7 +310,7 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
     if (!before || !by) {
       throw new Error('Unknown issue')
     }
-    const others = before.blockedBy.nodes.filter((one) => one?.number !== by.number)
+    const others = without(before.blockedBy.nodes, by)
     if (name === 'Block' && others.length < before.blockedBy.nodes.length) {
       throw new Error('Target issue has already been taken')
     }
@@ -301,6 +319,20 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
     const after = { ...before, blockedBy: { nodes } }
     github = github.map((one) => (one.id === after.id ? after : one))
     return { changed: { issue: after } }
+  }
+  if (name === 'Relate' || name === 'Unrelate') {
+    const pair = [variables.id, variables.to].map((id) => github.find((one) => one.id === id))
+    const [first, second] = pair
+    if (!first || !second) {
+      throw new Error('Unknown issue')
+    }
+    const changed = (one: FakeIssue, other: FakeIssue): FakeIssue => {
+      const others = without(one.relatesTo.nodes, other)
+      return { ...one, relatesTo: { nodes: name === 'Relate' ? [...others, other] : others } }
+    }
+    const [one, other] = [changed(first, second), changed(second, first)]
+    github = github.map((each) => (each.id === one.id ? one : each.id === other.id ? other : each))
+    return { changed: { issue: one, relatedIssue: other } }
   }
   if (name === 'Delete') {
     github = github.filter(({ id }) => id !== variables.id)
@@ -359,7 +391,8 @@ const causeOf = async (change: () => Promise<void>): Promise<unknown> => {
   const failure = await noThrow(change)
   return isNormalizedError(failure) ? failure.cause : undefined
 }
-const names = (): string[] => asked.map(({ name }) => name)
+/** Without the one that always follows the projects. */
+const names = (): string[] => asked.map(({ name }) => name).filter((name) => name !== 'Related')
 
 it('reads every page of projects, with their issues', async () => {
   github = [
@@ -1070,34 +1103,100 @@ it('saves the description of a project, also with new images', async () => {
   })
 })
 
-it('makes a project wait for another one, also in another repository, and takes it back', async () => {
+it('blocks a project by another one, also in another repository, and takes it back', async () => {
   repos = [SHOP_REPO, API_REPO]
   github = [project(1), project(2, { repo: API })]
   const tracker = start()
   await tracker.load()
-  const waiting = async (): Promise<string[][]> =>
-    (await tracker.load()).projects.map((one) => one.waitsForIds)
-  await tracker.setWaitsFor('10-1', '20-2', true)
-  expect(await waiting()).toStrictEqual([['20-2'], []])
+  const blocked = async (): Promise<string[][]> =>
+    (await tracker.load()).projects.map((one) => one.blockedByIds)
+  await tracker.setBlockedBy('10-1', '20-2', true)
+  expect(await blocked()).toStrictEqual([['20-2'], []])
   // GitHub refuses the same one twice, so it is not asked.
-  await tracker.setWaitsFor('10-1', '20-2', true)
-  await tracker.setWaitsFor('10-1', '20-2', false)
-  expect(await waiting()).toStrictEqual([[], []])
-  await tracker.setWaitsFor('10-1', '20-2', false)
+  await tracker.setBlockedBy('10-1', '20-2', true)
+  await tracker.setBlockedBy('10-1', '20-2', false)
+  expect(await blocked()).toStrictEqual([[], []])
+  await tracker.setBlockedBy('10-1', '20-2', false)
   expect(names().filter((name) => name.endsWith('lock'))).toStrictEqual(['Block', 'Unblock'])
 })
 
-it('knows what blocks a project that is the sub-issue of another one', async () => {
-  github = [project(1), project(2, { parent: 3, blockedBy: [`${SHOP} 1`] }), project(3)]
-  const { projects } = await start().load()
-  expect(projects.map(({ waitsForIds }) => waitsForIds)).toStrictEqual([[], ['10-1'], []])
+it('knows what blocks an issue, and a project that is the sub-issue of another one', async () => {
+  github = [
+    project(1),
+    project(2, { parent: 3, blockedBy: [`${SHOP} 1`] }),
+    project(3),
+    issue(4, { parent: 1, blockedBy: [`${SHOP} 5`], relatesTo: [`${SHOP} 2`, null] }),
+    issue(5, { parent: 1 }),
+  ]
+  const { projects, issues } = await start().load()
+  expect(projects.map((one) => one.blockedByIds)).toStrictEqual([[], ['10-1'], []])
+  expect(issues.map(({ blockedByIds, relatedIds }) => [blockedByIds, relatedIds])).toStrictEqual([
+    [['10-5'], ['10-2']],
+    [[], []],
+  ])
 })
 
-it('keeps what blocks a project and is not a project here', async () => {
+it('links two issues on both sides, and takes it back from either one', async () => {
+  github = [project(1), issue(2, { parent: 1 }), issue(3, { parent: 1 })]
+  const tracker = start()
+  await tracker.load()
+  const related = async (): Promise<string[][]> =>
+    (await tracker.load()).issues.map((one) => one.relatedIds)
+  await tracker.setRelated('10-2', '10-3', true)
+  expect(await related()).toStrictEqual([['10-3'], ['10-2']])
+  await tracker.setRelated('10-3', '10-2', true)
+  await tracker.setRelated('10-3', '10-2', false)
+  expect(await related()).toStrictEqual([[], []])
+  expect(names().filter((name) => name.endsWith('elate'))).toStrictEqual(['Relate', 'Unrelate'])
+})
+
+it('reads the relations of more issues than GitHub gives at once', async () => {
+  const numbers = Array.from({ length: 130 }, (_, index) => index + 3)
+  github = [
+    project(1),
+    project(2),
+    ...numbers.map((number) =>
+      issue(number, { parent: number % 2 === 0 ? 1 : 2, blockedBy: [`${SHOP} 1`] }),
+    ),
+  ]
+  const { issues } = await start().load()
+  expect(issues).toHaveLength(130)
+  expect(issues.every(({ blockedByIds }) => blockedByIds.join('') === '10-1')).toBe(true)
+  expect(asked.filter(({ name }) => name === 'Related')).toHaveLength(2)
+})
+
+it('leaves no relation to an issue that was deleted', async () => {
+  github = [
+    project(1),
+    issue(2, { parent: 1 }),
+    issue(3, { parent: 1, blockedBy: [`${SHOP} 2`], relatesTo: [`${SHOP} 2`] }),
+  ]
+  const tracker = start()
+  await tracker.load()
+  await tracker.remove('10-2')
+  const [left] = (await tracker.load()).issues
+  expect([left?.id, left?.blockedByIds, left?.relatedIds]).toStrictEqual(['10-3', [], []])
+})
+
+it('reads everything again after GitHub refused a relation', async () => {
+  github = [project(1), project(2)]
+  const tracker = start()
+  await tracker.load()
+  // Someone adds the same one in GitHub, which does not count as a change.
+  const by = github[1]
+  github = github.map((one) =>
+    by && one.number === 1 ? { ...one, blockedBy: { nodes: [by] } } : one,
+  )
+  await expect(tracker.setBlockedBy('10-1', '10-2', true)).rejects.toThrow('already been taken')
+  expect((await tracker.load()).projects[0]?.blockedByIds).toStrictEqual(['10-2'])
+  await tracker.setBlockedBy('10-1', '10-2', true)
+})
+
+it('keeps what blocks a project and is not here', async () => {
   github = [project(1, { blockedBy: [`${SHOP} 3`, null, `${SHOP} 2`] }), project(2), issue(3)]
   const tracker = start()
   const [first] = (await tracker.load()).projects
-  expect(first?.waitsForIds).toStrictEqual(['10-3', '10-2'])
-  await tracker.setWaitsFor('10-1', '10-2', false)
-  expect((await tracker.load()).projects[0]?.waitsForIds).toStrictEqual(['10-3'])
+  expect(first?.blockedByIds).toStrictEqual(['10-3', '10-2'])
+  await tracker.setBlockedBy('10-1', '10-2', false)
+  expect((await tracker.load()).projects[0]?.blockedByIds).toStrictEqual(['10-3'])
 })

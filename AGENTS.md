@@ -14,7 +14,8 @@ For coding agents and people. [README.md](README.md) says what the tool is for, 
 | ------------------------------------------------------------------------- | ----------------------------------------------- |
 | A concept or its fields                                                   | `src/core/model.ts`                             |
 | The suggested schedule                                                    | `src/core/schedule.ts`                          |
-| Projects that wait for other ones                                         | `src/core/waiting.ts`                           |
+| Relations between issues, and between projects                            | `src/core/relations.ts`, `src/ui/Relations.tsx` |
+| What a project that blocks another one does to the plan                   | `src/core/waiting.ts`                           |
 | Support turns                                                             | `src/core/support.ts`                           |
 | How long work takes, and when people are busy                             | `src/core/calendar.ts`                          |
 | Who has no project or too many, and the expected finish with time off     | `src/core/staffing.ts`                          |
@@ -110,7 +111,7 @@ These matter with a slow tracker, and are harmless with sample data:
 - Text typed while another change is being saved can be lost.
 - A comment that fails to save after someone opened its issue again, or on the full page, is not in the field there. It is after the next time.
 - The last one to save a description or a comment wins, also over a change that came while an editor was open, or in the minute before someone checked an item of it.
-- Only moving an issue, giving it to someone, canceling or deleting an issue or a project, choosing what a project waits for, checking an item of a checklist, and editing a comment show at once. Other changes show once they are saved.
+- Only moving an issue, giving it to someone, canceling or deleting an issue or a project, adding or removing a relation, checking an item of a checklist, and editing a comment show at once. Other changes show once they are saved.
 - With GitHub, two tabs or two people that save the plan at the same moment can undo each other.
 - On the server of a team, everyone uses one GitHub account. So anyone can edit a comment that someone else wrote here, and GitHub does not know who did what.
 - A project that someone transfers to another repository in GitHub gets another id, and loses its plan here.

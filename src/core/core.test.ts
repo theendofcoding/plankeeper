@@ -37,6 +37,8 @@ const issue = (createdOn: Day, changes: [Day, Status][] = []): Issue => ({
   createdOn,
   createdAt: '',
   statusChanges: changes.map(([on, to]) => ({ on, to })),
+  blockedByIds: [],
+  relatedIds: [],
 })
 
 const project = (extra: Partial<Project> = {}): Project => ({
@@ -51,7 +53,8 @@ const project = (extra: Partial<Project> = {}): Project => ({
   startOn: ago(20),
   dueOn: null,
   finishedOn: null,
-  waitsForIds: [],
+  blockedByIds: [],
+  relatedIds: [],
   ...extra,
 })
 

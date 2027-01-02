@@ -405,6 +405,8 @@ describe('does the period hold', () => {
       createdOn: inDays(-20),
       createdAt: '',
       statusChanges: isDone ? [{ on: inDays(-10), to: 'done' }] : [],
+      blockedByIds: [],
+      relatedIds: [],
     })
     const offer = (left: number, durationWeeks = 4, dueOn: string | null = null): string | null => {
       const project = planned({ startOn: inDays(-20), dueOn }, { durationWeeks }, own)
@@ -462,6 +464,8 @@ describe('expected finish', () => {
     createdOn: inDays(-28),
     createdAt: '',
     statusChanges: index < 4 ? [{ on: inDays(-7 * index - 1), to: 'done' }] : [],
+    blockedByIds: [],
+    relatedIds: [],
   }))
   const finish = (own: Period, others: PlannedProject[] = []): Forecast & { health: Health } => {
     const one = planned(
@@ -519,6 +523,8 @@ describe('the finish as planned', () => {
     createdOn: TODAY,
     createdAt: '',
     statusChanges: isDone ? [{ on: TODAY, to: 'done' }] : [],
+    blockedByIds: [],
+    relatedIds: [],
   })
   const finish = (
     project: Partial<PlannedProject['project']>,
@@ -568,6 +574,8 @@ describe('issues that were added lately', () => {
     createdOn: inDays(created),
     createdAt: '',
     statusChanges: done === undefined ? [] : [{ on: inDays(done), to: 'done' }],
+    blockedByIds: [],
+    relatedIds: [],
   })
   const whole = wholePlan(period(), [])
   const project = (issues: Issue[], fields: Partial<Project> = {}): PlannedProject => ({

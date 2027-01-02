@@ -48,17 +48,16 @@ export const PersonFinder = ({
       suggestedTitle="Already have work in your tracker"
       find={async (text) => tracker.findPeople(text)}
       show={(person) => {
-        const isAdded = isOn(team, person)
         const others = teams.filter((one) => one.id !== team.id && isOn(one, person))
         const alsoOn = `Also on ${listOf(others.map(({ name }) => name))}`
         return {
           name: person.name,
           // Without a name of their own, their name already is the username.
           detail: person.handle === person.name ? null : person.handle,
-          note: isAdded ? 'Already on the team' : others.length > 0 ? alsoOn : null,
-          isAdded,
+          note: isOn(team, person) ? 'Already on the team' : others.length > 0 ? alsoOn : null,
         }
       }}
+      isAdded={(person) => isOn(team, person)}
       countText={peopleCount}
       nobodyText={(text) =>
         `No one with access to ${only?.name ?? `your ${sourceStore.many}`} matches “${text}”.${help.length === 0 ? ` A ${sourceStore.one} admin can let them in.` : ' Someone you invited has to accept first.'}`

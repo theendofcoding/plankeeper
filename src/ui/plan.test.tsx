@@ -71,9 +71,7 @@ it('suggests a schedule, applies it only when accepted, and undoes it', async ()
   await user.click(screen.getByRole('button', { name: 'Suggest a schedule' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Suggested schedule' }))
   dialog.getByText('Ana Souza owns it. It can start right away.')
-  dialog.getByText(
-    /It starts right after “Team invitations without support”, which it waits for\./u,
-  )
+  dialog.getByText(/It starts right after “Team invitations without support”, which blocks it\./u)
   dialog.getByText(
     /^8 weeks plus the buffer is longer than what is left of Cycle 7 from the next working day\. Make it smaller/u,
   )
@@ -2026,7 +2024,7 @@ it('says why the schedule has no place for a project that waits, and leads to th
   const activity = await projectCalled(titles[1])
   const endless = await projectCalled('Dark mode for reports')
   const { tracker } = services
-  await tracker.setWaitsFor(spreadsheets.project.id, endless.project.id, true)
+  await tracker.setBlockedBy(spreadsheets.project.id, endless.project.id, true)
   await services.planStore.setWorksOn(
     spreadsheets.project.id,
     spreadsheets.project.ownerId ?? '',
@@ -2047,36 +2045,34 @@ it('says why the schedule has no place for a project that waits, and leads to th
     return item
   }
   const first = await textFor(titles[0])
-  expect(first.textContent).toContain(
-    'It waits for “Dark mode for reports”, which has no end date yet.',
-  )
+  expect(first.textContent).toContain('“Dark mode for reports” blocks it, and has no end date yet.')
   // Another period would not help, and nor would other people.
   expect(within(first).queryByRole('button')).toBeNull()
   within(first).getByRole('link', { name: 'Dark mode for reports' })
   cleanup()
   // One of a later period has its place there.
   const later = await projectCalled('Sharing outside the company')
-  await tracker.setWaitsFor(spreadsheets.project.id, endless.project.id, false)
-  await tracker.setWaitsFor(spreadsheets.project.id, later.project.id, true)
+  await tracker.setBlockedBy(spreadsheets.project.id, endless.project.id, false)
+  await tracker.setBlockedBy(spreadsheets.project.id, later.project.id, true)
   within(await textFor(titles[0])).getByRole('button', { name: /^Move to Cycle 8/u })
   cleanup()
   const second = await textFor(titles[1])
   expect(second.textContent).toMatch(
-    /It waits for “Team invitations without support”, until May 12\. After that, it does not fit by /u,
+    /“Team invitations without support” blocks it until May 12\. After that, it does not fit by /u,
   )
   within(second).getByRole('button', { name: /^Move to Cycle 8/u })
   cleanup()
   await tracker.updateProject(late.project.id, { dueOn: '2026-06-12' })
   expect((await textFor(titles[1])).textContent).toContain(
-    'until Jun 12. That leaves no time in Cycle 7.',
+    'blocks it until Jun 12. That leaves no time in Cycle 7.',
   )
   cleanup()
   // Someone can make a circle in the tracker.
-  await tracker.setWaitsFor(spreadsheets.project.id, later.project.id, false)
-  await tracker.setWaitsFor(spreadsheets.project.id, activity.project.id, true)
-  await tracker.setWaitsFor(activity.project.id, spreadsheets.project.id, true)
+  await tracker.setBlockedBy(spreadsheets.project.id, later.project.id, false)
+  await tracker.setBlockedBy(spreadsheets.project.id, activity.project.id, true)
+  await tracker.setBlockedBy(activity.project.id, spreadsheets.project.id, true)
   expect((await textFor(titles[0])).textContent).toContain(
-    `It waits in a circle with “${titles[1]}”. One of them has to go first.`,
+    `“${titles[1]}” blocks it, and it blocks that one too. One of them has to go first.`,
   )
 })
 
@@ -2084,12 +2080,10 @@ it('says why a project goes ahead of a more important one', async () => {
   const first = await projectCalled('Import from other tools')
   const next = await projectCalled('Import from spreadsheets')
   await services.planStore.updatePlan(first.project.id, { durationWeeks: 1 })
-  await services.tracker.setWaitsFor(next.project.id, first.project.id, true)
+  await services.tracker.setBlockedBy(next.project.id, first.project.id, true)
   const user = await open('#plan', 'Cycle 7')
   await user.click(screen.getByRole('button', { name: 'Suggest a schedule' }))
-  screen.getByText(
-    /It goes ahead of its priority, because “Import from spreadsheets” waits for it\./u,
-  )
+  screen.getByText(/It goes ahead of its priority, because it blocks “Import from spreadsheets”\./u)
 })
 
 it('warns while a bar moves before the end of a project it waits for, and when that end moves', async () => {

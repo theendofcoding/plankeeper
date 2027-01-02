@@ -84,7 +84,7 @@ const whenText = (
       : `This is the first day with room, but the end you set takes ${plural(missingDays, 'day')} off the buffer.`
   }
   if (waits && waits.end !== null && startOn === dayAfter(waits.end)) {
-    return `It starts right after “${waits.planned.project.title}”, which it waits for.`
+    return `It starts right after “${waits.planned.project.title}”, which blocks it.`
   }
   if (isRightAway) {
     return isAhead ? 'It can start when the period does.' : 'It can start right away.'
@@ -102,13 +102,13 @@ const waitsText = ({ waits, startOn, suggested }: Placement, today: Day): string
   const isObvious = startOn === dayAfter(waits.end) && suggested.dueOn !== null
   return isObvious
     ? ''
-    : `It waits for “${waits.planned.project.title}”, until ${endDayText(waits.end, waits.isAtBest, today)}.`
+    : `“${waits.planned.project.title}” blocks it until ${endDayText(waits.end, waits.isAtBest, today)}.`
 }
 
 const firstText = ({ goesFirstFor }: Placement): string =>
   goesFirstFor === null
     ? ''
-    : `It goes ahead of its priority, because “${goesFirstFor.project.title}” waits for it.`
+    : `It goes ahead of its priority, because it blocks “${goesFirstFor.project.title}”.`
 
 const overText = ({ suggested, dueOn }: Placement, { name, endOn }: Period): string => {
   if (dueOn === null || dueOn <= endOn) {
@@ -182,11 +182,11 @@ const unplacedText = (
         : `That leaves no time ${by === keeps.dueOn ? `before ${formatDay(by, today)}, the end you set` : `in ${name}`}.`
     return (
       <>
-        It waits {isCircle ? 'in a circle with' : 'for'} “
-        <ProjectLink planned={first} field={isEndless ? 'end' : undefined} />”
-        {isCircle && '. One of them has to go first.'}
-        {isEndless && ', which has no end date yet.'}
-        {end !== null && `, until ${endDayText(end, isAtBest, today)}. ${left}`}
+        “
+        <ProjectLink planned={first} field={isEndless ? 'end' : undefined} />”{' '}
+        {isCircle && 'blocks it, and it blocks that one too. One of them has to go first.'}
+        {isEndless && 'blocks it, and has no end date yet.'}
+        {end !== null && `blocks it until ${endDayText(end, isAtBest, today)}. ${left}`}
       </>
     )
   }
@@ -219,7 +219,7 @@ const unplacedText = (
   const held =
     !waits || waits.end === null
       ? ''
-      : ` It waits for “${waits.planned.project.title}”, until ${endDayText(waits.end, waits.isAtBest, today)}.`
+      : ` “${waits.planned.project.title}” blocks it until ${endDayText(waits.end, waits.isAtBest, today)}.`
   const why = [held, filled, ...away, supportText(support, { nameOf, today }), without].join('')
   const orTurn = support.length === 0 ? '' : 'give a support turn to someone else, '
   if (keeps.startOn !== null) {

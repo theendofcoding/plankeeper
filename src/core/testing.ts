@@ -69,7 +69,8 @@ export const planned = (
       startOn: TODAY,
       dueOn: null,
       finishedOn: null,
-      waitsForIds: [],
+      blockedByIds: [],
+      relatedIds: [],
       ...project,
     },
     plan: { ...defaultPlan(id), periodId: own?.id ?? null, personIds: ['ana'], ...plan },
@@ -97,7 +98,7 @@ export const idea = (
   }: Fields = {},
 ): PlannedProject =>
   planned(
-    { title, startOn: null, waitsForIds: waitsFor.map((one) => one.project.id), ...project },
+    { title, startOn: null, blockedByIds: waitsFor.map((one) => one.project.id), ...project },
     { durationWeeks, firmOn, personIds, rank, suggested },
   )
 
