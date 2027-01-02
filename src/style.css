@@ -2905,11 +2905,15 @@ ins {
   width: 40%;
 }
 .compared td > :is(a, b) {
+  margin-inline-end: 8px;
   font-weight: 600;
+}
+/* A date or a count is hard to read in two lines. */
+.compared td:is(:nth-child(3), :nth-child(5)) {
+  white-space: nowrap;
 }
 .compared b {
   display: inline-block;
-  margin-inline-start: 8px;
   padding: 1px 8px;
   border-radius: 99px;
   background: var(--teal-tint);

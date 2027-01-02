@@ -54,6 +54,20 @@ describe('what the history keeps', () => {
     expect(missingEntries([], after, inDays(2), isInSight)).toStrictEqual([])
   })
 
+  it('forgets a project that came in and went back to the backlog on the same day', () => {
+    const history = withEntries(
+      [entry('A1', 0), entry('A2', 1)],
+      [entry('A2', 1, { periodId: null })],
+    )
+    expect(history.map(({ projectId }) => projectId)).toStrictEqual(['A1'])
+    // Later, it comes in for the first time.
+    const planned = withEntries(history, [entry('A2', 3)])
+    expect(changesByDay('A2', planned)).toMatchObject([{ changes: [{ kind: 'added' }] }])
+    // One that was in the plan before stays, because it left.
+    const left = withEntries(planned, [entry('A2', 4, { periodId: null })])
+    expect(changesByDay('A2', left)[0]?.changes).toMatchObject([{ kind: 'period' }])
+  })
+
   it('has one entry for a project and a day, and keeps the reason', () => {
     const history = withEntries(
       [entry('A1', 0), entry('A1', 1, { dueOn: inDays(9), reason: 'Waiting for a supplier' })],

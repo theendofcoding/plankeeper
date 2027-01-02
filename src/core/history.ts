@@ -104,7 +104,10 @@ export const missingEntries = (
   return [...now, ...gone]
 }
 
-/** Puts entries in the history. One of the same project and day takes the place of the other. */
+/**
+ * Puts entries in the history. One of the same project and day takes the place of the other. A
+ * project that came in and went back to the backlog on its first day was never in the plan.
+ */
 export const withEntries = (
   history: readonly PlanEntry[],
   entries: readonly PlanEntry[],
@@ -112,6 +115,12 @@ export const withEntries = (
   const keyOf = ({ projectId, on }: PlanEntry): string => `${on} ${projectId}`
   const all = new Map(history.map((entry) => [keyOf(entry), entry]))
   for (const entry of entries) {
+    const { projectId, on, periodId } = entry
+    const isKnown = history.some((one) => one.projectId === projectId && one.on < on)
+    if (periodId === null && !isKnown) {
+      all.delete(keyOf(entry))
+      continue
+    }
     // The reason of that day is still a reason.
     const reason = entry.reason === '' ? (all.get(keyOf(entry))?.reason ?? '') : entry.reason
     all.set(keyOf(entry), { ...entry, reason })
