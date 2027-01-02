@@ -485,7 +485,7 @@ export const NewIssueDialog = ({
         {!only && (
           <Field
             label={
-              !canBeSupport &&
+              projects.length > 0 &&
               projects.every(({ project }) => projectState(project, workspace.today) === 'active')
                 ? 'Started project'
                 : 'Project'

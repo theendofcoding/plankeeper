@@ -50,7 +50,7 @@ To see an end date slip, open “Team invitations without support”, which is o
 
 You need the [`gh`](https://cli.github.com) program, version 2.99 or later, signed in with `gh auth login`. Then run `npm run dev`, open <http://localhost:3100>, and choose a repository. You can add more on the Sources page, at the top right.
 
-Give the label `project` to an issue, and it is a project here. Its sub-issues are its issues, and they can be in other repositories. Give the label `support` to an issue without a project, and it is in the support row of the board. [SPEC.md](SPEC.md#github) says how the rest fits, and what GitHub does not know. Only people with access to one of the repositories can be added to your team.
+Give the label `project` to an issue, and it is a project here. Its sub-issues are its issues, and they can be in other repositories. Give the label `support` to an issue without a project, and it is in the support row of the board, for every team with a support rotation. [SPEC.md](SPEC.md#github) says how the rest fits, and what GitHub does not know. Only people with access to one of the repositories can be added to your team.
 
 What you change here changes your issues. The plan stays on your computer, in the folder `.data`, which git ignores. The history of statuses is there too, so keep that folder. To share one plan, see [the next section](#share-it-with-a-team).
 

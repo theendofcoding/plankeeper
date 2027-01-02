@@ -2,7 +2,7 @@
 /** Uses the board and its issues the way a person does. */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { addDays, formatDay } from '../core/day.ts'
+import { addDays, formatDay, isWithin } from '../core/day.ts'
 import { currentStatus, type Issue, type Status, STATUSES } from '../core/model.ts'
 import { Refusal } from '../ports.ts'
 import { boardHref, issueHref, issuesHref, projectHref } from './route.ts'
@@ -129,7 +129,7 @@ it('shows one person on the board, and keeps that in the link', async () => {
   const dialog = within(screen.getByRole('dialog'))
   expect(document.activeElement).toBe(dialog.getByLabelText('Title'))
   await user.type(dialog.getByLabelText('Title'), 'Something new')
-  await user.selectOptions(dialog.getByLabelText('Project'), 'Security audit export')
+  await user.selectOptions(dialog.getByLabelText('Started project'), 'Security audit export')
   await user.click(dialog.getByRole('button', { name: 'Add issue' }))
   await screen.findByText(/^Added “Something new”( for .+)?\.$/u)
   const added = (await services.tracker.load()).issues.at(-1)
@@ -362,7 +362,7 @@ it('leads to a new issue, and closes the message', async () => {
   const form = within(screen.getByRole('dialog'))
   const title = 'A name that is so long that nobody would want to read it twice in a message'
   await user.type(form.getByLabelText('Title'), title)
-  await user.selectOptions(form.getByLabelText('Project'), 'Security audit export')
+  await user.selectOptions(form.getByLabelText('Started project'), 'Security audit export')
   await user.click(form.getByRole('button', { name: 'Add issue' }))
   await screen.findByText(/^Added “A name that is so long that nobody would want to…”\./u)
   await user.click(screen.getByRole('link', { name: 'Open issue' }))
@@ -763,7 +763,7 @@ it('shows a new issue, also in a folded row with many of them', async () => {
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   const form = within(screen.getByRole('dialog'))
   await user.type(form.getByLabelText('Title'), 'Something new')
-  await user.selectOptions(form.getByLabelText('Project'), project.title)
+  await user.selectOptions(form.getByLabelText('Started project'), project.title)
   await user.click(form.getByRole('button', { name: 'Add issue' }))
   await waitFor(() => {
     expect(cellOf('To do', project.title).textContent).toContain('Something new')
@@ -888,7 +888,7 @@ it('says when a new issue is not on the board of some people', async () => {
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   const form = within(screen.getByRole('dialog'))
   await user.type(form.getByLabelText('Title'), 'Something new')
-  await user.selectOptions(form.getByLabelText('Project'), 'Security audit export')
+  await user.selectOptions(form.getByLabelText('Started project'), 'Security audit export')
   await user.click(form.getByRole('button', { name: 'Add issue' }))
   await screen.findByText(/^Added “Something new”\. This board does not show it/u)
 })
@@ -1164,12 +1164,47 @@ it('has a row for support on top, with who is on it, and not for a team without 
   within(cellOf('In progress', 'Support')).getByText('Reset link expires too early')
 })
 
+it('says until when someone is on support, also over two turns', async () => {
+  const { periods } = await services.planStore.load()
+  const period = periods.find(({ turns }) => turns.some((turn) => isWithin(TODAY, turn)))
+  const turn = period?.turns.find((one) => isWithin(TODAY, one))
+  if (!period || !turn) {
+    throw new Error('No turn')
+  }
+  const next = { from: addDays(turn.to, 1), to: addDays(turn.to, 14) }
+  await services.planStore.saveTurn(period.id, { ...next, personIds: turn.personIds })
+  await open('#board', 'Core team board')
+  screen.getByText(`Priya Nair is on support until ${formatDay(next.to, TODAY)}`)
+})
+
+it('offers support only to a team with a rotation, and for an issue in a source', async () => {
+  const { issues } = await projectCalled('Security audit export')
+  const [issue] = issues
+  const [core] = (await services.planStore.load()).teams
+  if (!core || !issue) {
+    throw new Error('No team or no issue')
+  }
+  const choices = async (): Promise<(string | null)[]> => {
+    await open(issueHref(issue.id), issue.title)
+    const options = within(screen.getByLabelText('Project')).getAllByRole('option')
+    cleanup()
+    return options.map(({ textContent }) => textContent)
+  }
+  expect(await choices()).toContain('None (support)')
+  const { sourceIdOf } = services.sources
+  services.sources.sourceIdOf = (id) => (id === issue.id ? 'elsewhere' : sourceIdOf(id))
+  expect(await choices()).not.toContain('None (support)')
+  services.sources.sourceIdOf = sourceIdOf
+  await services.planStore.updateTeam(core.id, { supportPeople: 0 })
+  expect(await choices()).not.toContain('None (support)')
+})
+
 it('adds a support issue, gives it to a project, and undoes that', async () => {
   const user = await open('#board', 'Core team board')
   await user.click(screen.getByRole('button', { name: 'Add issue' }))
   const form = within(screen.getByRole('dialog'))
   await user.type(form.getByLabelText('Title'), 'Something new')
-  await user.selectOptions(form.getByLabelText('Project'), 'None (support)')
+  await user.selectOptions(form.getByLabelText('Started project'), 'None (support)')
   await user.click(form.getByRole('button', { name: 'Add issue' }))
   await waitFor(() => {
     expect(cellOf('To do', 'Support').textContent).toContain('Something new')

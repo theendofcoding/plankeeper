@@ -149,9 +149,9 @@ const SUPPORT_ISSUES = `query Support(
 const SETUP = `query Setup($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     id
-    project: label(name: "${PROJECT}") { id }
-    blocked: label(name: "${BLOCKED}") { id }
-    support: label(name: "${SUPPORT}") { id }
+    project: labels(first: 100, query: "${PROJECT}") { nodes { id name } }
+    blocked: labels(first: 100, query: "${BLOCKED}") { nodes { id name } }
+    support: labels(first: 100, query: "${SUPPORT}") { nodes { id name } }
     planningStatuses(first: 50) { nodes { id name category { name } } }
   }
 }`
@@ -397,9 +397,9 @@ export const createGithubTracker = ({
 }): Tracker => {
   type Setup = {
     id: string
-    project: { id: string } | null
-    blocked: { id: string } | null
-    support: { id: string } | null
+    project: { nodes: { id: string; name: string }[] }
+    blocked: { nodes: { id: string; name: string }[] }
+    support: { nodes: { id: string; name: string }[] }
     planningStatuses: { nodes: PlanningStatus[] }
   }
   const ask = async <T>(
@@ -662,15 +662,17 @@ export const createGithubTracker = ({
     label: typeof PROJECT | typeof BLOCKED | typeof SUPPORT,
   ): Promise<string> => {
     const { id: repositoryId, ...labels } = await getSetup(sourceId)
-    const known = labels[label]
+    // GitHub finds one by its exact name only, but refuses a new “support” next to “Support”.
+    const known = labels[label].nodes.find(({ name }) => name.toLowerCase() === label)
     if (known) {
       return known.id
     }
+    // Also when that fails: someone may have added it in GitHub by now.
+    setups.delete(sourceId)
     const input = { repositoryId, name: label, color: COLORS[label] }
     const { createLabel } = await send<{ createLabel: { label: { id: string } } }>(NEW_LABEL, {
       input,
     })
-    setups.delete(sourceId)
     return createLabel.label.id
   }
   const statusId = async (sourceId: string, to: Exclude<Status, 'blocked'>): Promise<string> => {

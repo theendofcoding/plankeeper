@@ -23,6 +23,7 @@ import {
 import { projectState } from '../core/planning.ts'
 import { areAllDone, progressOn } from '../core/progress.ts'
 import { signalsFor } from '../core/signals.ts'
+import { supportOf } from '../core/team.ts'
 import { ALL_DONE } from './ByPriority.tsx'
 import { blockersText, hasLeft, listOf, plural, Signals, SUPPORT, waitingText } from './parts.tsx'
 import { moveIssue, type Taker } from './planChanges.ts'
@@ -347,13 +348,23 @@ const SupportState = ({
     .filter(({ teamId }) => teamId === team.id)
     .flatMap(({ turns }) => turns)
     .filter((turn) => turn.personIds.length > 0 && isWithin(today, turn))
-  const names = now.flatMap(({ personIds }) => personIds).map((id) => nameOf(id))
-  const [first] = now
+  const people = now.flatMap(({ personIds, to }) =>
+    personIds.map((id) => {
+      // Someone can have the next turn too.
+      const whole = supportOf(id, periods).find((span) => isWithin(today, span))
+      return { name: nameOf(id), until: formatDay(whole?.to ?? to, today) }
+    }),
+  )
+  const [first] = people
+  if (!first) {
+    return <small>Nobody is on support today</small>
+  }
+  const names = listOf(people.map(({ name }) => name))
   return (
     <small>
-      {first
-        ? `${listOf(names)} ${names.length === 1 ? 'is' : 'are'} on support until ${formatDay(first.to, today)}`
-        : 'Nobody is on support today'}
+      {people.every(({ until }) => until === first.until)
+        ? `${names} ${people.length === 1 ? 'is' : 'are'} on support until ${first.until}`
+        : `On support: ${listOf(people.map(({ name, until }) => `${name} until ${until}`))}`}
     </small>
   )
 }

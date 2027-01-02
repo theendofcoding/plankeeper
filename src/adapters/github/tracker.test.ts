@@ -133,6 +133,7 @@ let time: string
 /** Whether GitHub refuses to say which statuses there are. */
 let isRefused: boolean
 let hasBlockedLabel: boolean
+let supportLabel: string | null
 let statusNames: string[]
 let comments: Record<string, unknown>[]
 /** What GitHub makes of a description. */
@@ -150,6 +151,7 @@ beforeEach(() => {
   time = '2026-03-10T12:00:00Z'
   isRefused = false
   hasBlockedLabel = false
+  supportLabel = null
   statusNames = Object.keys(CATEGORIES)
   comments = []
   descriptionPage = ''
@@ -261,9 +263,15 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
     return {
       repository: {
         id: `repository ${repository}`,
-        project: { id: 'project-label' },
-        blocked: hasBlockedLabel ? { id: 'blocked-label' } : null,
-        support: null,
+        project: { nodes: [{ id: 'project-label', name: 'project' }] },
+        blocked: { nodes: hasBlockedLabel ? [{ id: 'blocked-label', name: 'blocked' }] : [] },
+        // GitHub also gives those that have the text in them.
+        support: {
+          nodes: [
+            { id: 'other-label', name: 'support-tools' },
+            ...(supportLabel === null ? [] : [{ id: 'support-label', name: supportLabel }]),
+          ],
+        },
         planningStatuses: { nodes: statusNames.map((one) => statusCalled(one)) },
       },
     }
@@ -697,6 +705,16 @@ it('reads the support issues that belong to no project', async () => {
       : one,
   )
   expect(await placed()).toStrictEqual({ '10-3': '10-1', '10-4': null, '10-5': null, '10-7': null })
+})
+
+it('uses the label of support that is there, also with a capital', async () => {
+  supportLabel = 'Support'
+  github = [project(1)]
+  const tracker = start()
+  await tracker.load()
+  await tracker.createIssue(null, { title: 'Help', assigneeId: null, sourceId: '10' })
+  expect(names()).not.toContain('NewLabel')
+  expect(asked.at(-1)?.variables.input).toMatchObject({ labelIds: ['support-label'] })
 })
 
 it('adds a support issue, gives it to a project, and takes it back', async () => {
