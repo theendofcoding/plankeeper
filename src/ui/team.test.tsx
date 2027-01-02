@@ -90,7 +90,7 @@ it('starts from nothing with a first team', async () => {
     load: async () => {
       const plan = await sample.planStore.load()
       const teams = plan.teams.filter(({ id }) => id !== 'core' && id !== 'mobile')
-      return { teams, people: [], periods: [], plans: [] }
+      return { teams, people: [], periods: [], plans: [], history: [] }
     },
   }
   const user = await open('', 'Create your first team')

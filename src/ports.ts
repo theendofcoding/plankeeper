@@ -6,6 +6,7 @@
  * work. A method rejects when nothing was saved, and the screen then tells the person.
  */
 import type { Day } from './core/day.ts'
+import type { PlanEntry } from './core/history.ts'
 import type {
   Comment,
   Issue,
@@ -170,6 +171,7 @@ export type PlanStore = {
     people: Person[]
     periods: StoredPeriod[]
     plans: ProjectPlan[]
+    history: PlanEntry[]
   }>
   createTeam: (team: Team) => Promise<void>
   updateTeam: (id: string, fields: Partial<TeamFields>) => Promise<void>
@@ -195,6 +197,10 @@ export type PlanStore = {
   updatePlan: (projectId: string, fields: Partial<PlanFields>) => Promise<void>
   /** Puts one person on a project, or takes them off it. */
   setWorksOn: (projectId: string, personId: string, isOn: boolean) => Promise<void>
+  /** An entry of the same project and day takes the place of the other, and keeps its reason. */
+  saveHistory: (entries: readonly PlanEntry[]) => Promise<void>
+  /** Why the plan of a project changed on a day. An empty text takes the reason away. */
+  saveReason: (projectId: string, on: Day, reason: string) => Promise<void>
 }
 
 export type Services = {

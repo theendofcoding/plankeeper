@@ -38,7 +38,10 @@ const askedBy = (screen: Screen, { teams, periods, projects, support }: Workspac
     const supportTeam = others.length === 0 ? team : undefined
     return { teamId: period?.teamId ?? supportTeam?.id, periodId: period?.id }
   }
-  const period = view === 'plan' ? periods.find(({ id }) => slugFor(id) === slug) : undefined
+  const period =
+    view === 'plan' || view === 'changes'
+      ? periods.find(({ id }) => slugFor(id) === slug)
+      : undefined
   if (period) {
     return { teamId: period.teamId, periodId: period.id }
   }

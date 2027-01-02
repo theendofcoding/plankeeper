@@ -1,4 +1,5 @@
 /** A `PlanStore` over anything that can keep a few lists, such as memory or a file. */
+import { type PlanEntry, withEntries } from '../core/history.ts'
 import {
   defaultPlan,
   type Member,
@@ -17,6 +18,7 @@ export type Plans = {
   people: Person[]
   periods: StoredPeriod[]
   plans: ProjectPlan[]
+  history: PlanEntry[]
 }
 
 export const createPlanStore = ({
@@ -92,5 +94,15 @@ export const createPlanStore = ({
         const others = personIds.filter((id) => id !== personId)
         return { personIds: isOn ? [...others, personId] : others }
       }),
+    saveHistory: async (entries) =>
+      update(({ history }) => ({ history: withEntries(history, entries) })),
+    saveReason: async (projectId, on, reason) =>
+      update(({ history }) => ({
+        history: changeOne(
+          history,
+          (one) => one.projectId === projectId && one.on === on,
+          () => ({ reason }),
+        ),
+      })),
   }
 }

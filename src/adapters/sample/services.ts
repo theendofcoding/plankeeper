@@ -201,8 +201,8 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
 
   const planStore = createPlanStore({
     load: async () => {
-      const { teams, periods, plans } = data
-      return { teams, people: added, periods, plans }
+      const { teams, periods, plans, history } = data
+      return { teams, people: added, periods, plans, history }
     },
     update: async (change) => {
       const { people = added, ...rest } = change({ ...data, people: added })

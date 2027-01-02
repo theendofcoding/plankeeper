@@ -22,6 +22,7 @@ It puts into practice the process from the book [_The End of Coding_](https://th
 - **Who does what, and when?** Drag the projects to dates and people, or ask for a suggested schedule. It gives a reason for every change, and changes nothing until you accept it. When one project blocks another, the schedule keeps that order, and the plan warns when the dates break it.
 - **Does everyone have the right amount of work?** Who has no project, and who has too many at once.
 - **Who is on support?** A rotation that shares the turns, and plans the projects around them. What comes in has its own row at the top of the board.
+- **What changed, and why?** The plan of today next to the one of any earlier day, with a place for the reasons.
 - **What needs a conversation this week?** Projects that are late, stalled, blocked, growing, or without anyone.
 - **What is everyone doing today?** A board with the issues of one project, one person, or the whole team.
 
@@ -52,7 +53,7 @@ You need the [`gh`](https://cli.github.com) program, version 2.99 or later, sign
 
 Give the label `project` to an issue, and it is a project here. Its sub-issues are its issues, and they can be in other repositories. Give the label `support` to an issue without a project, and it is in the support row of the board: for the team of who has it, or for every team with a support rotation while nobody does. [SPEC.md](SPEC.md#github) says how the rest fits, and what GitHub does not know. Only people with access to one of the repositories can be added to your team.
 
-What you change here changes your issues. The plan stays on your computer, in the folder `.data`, which git ignores. The history of statuses is there too, so keep that folder. To share one plan, see [the next section](#share-it-with-a-team).
+What you change here changes your issues. The plan stays on your computer, in the folder `.data`, which git ignores. The history of statuses and of the plan is there too, so keep that folder. To share one plan, see [the next section](#share-it-with-a-team).
 
 `gh` signs every question, so this tool never reads your password or token. It works with your whole GitHub access, so only use it with code you trust.
 
@@ -125,8 +126,7 @@ This tool does what it was built for: it shows the core of the book's process at
 
 - **A sign-in of its own,** with your company's account, such as Okta. A public address would then only need HTTPS in front, not something that checks who gets in, and the tool would know who made a change.
 - **Intake:** collect ideas for projects, review them, and rank them by value and strategy, with an agent that proposes the order and gives its reasons.
-- **History of the plan:** what changed in scope, dates, and priority, when, and why.
-- **Reports:** a summary for leadership of what changed over a period, written from that history.
+- **Reports:** a summary for leadership of what changed over a period, written from the history of the plan.
 - **Several versions of a plan,** to see what would happen. Jira has them in its Premium plan, as scenarios.
 - **Asking an agent** to change the plan, in plain language. Jira's AI can do this for capacity, in the Premium plan, and Linear's agent can update projects.
 - **Jira,** and then **Linear,** as two more trackers.

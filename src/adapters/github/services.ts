@@ -1,5 +1,6 @@
 /** Projects and issues in GitHub, and the plan in files. See `server.ts`. */
 import { dayOf } from '../../core/day.ts'
+import type { PlanEntry } from '../../core/history.ts'
 import { isNormalizedError, noThrow } from '../../noThrow.ts'
 import { Refusal, type Services } from '../../ports.ts'
 import { createPlanStore, type Plans } from '../planStore.ts'
@@ -72,7 +73,18 @@ const savedFile = <T>(name: string, first: T): Saved<T> => ({
 
 export const createGithubServices = (): Services => {
   const repos = savedFile<Repository[]>('sources', [])
-  const plans = savedFile<Plans>('plan', { teams: [], people: [], periods: [], plans: [] })
+  const plans = savedFile<Omit<Plans, 'history'>>('plan', {
+    teams: [],
+    people: [],
+    periods: [],
+    plans: [],
+  })
+  // Apart, because it only grows, and every change of the plan writes the whole file.
+  const changes = savedFile<PlanEntry[]>('changes', [])
+  const loadPlans = async (): Promise<Plans> => {
+    const [plan, history] = await Promise.all([plans.load(), changes.load()])
+    return { ...plan, history }
+  }
   return {
     tracker: createGithubTracker({
       send,
@@ -88,10 +100,16 @@ export const createGithubServices = (): Services => {
     }),
     sources: createGithubSources(send, repos),
     planStore: createPlanStore({
-      load: plans.load,
+      load: loadPlans,
       update: async (change) => {
-        const before = await plans.load()
-        await plans.save({ ...before, ...change(before) })
+        const { history, ...before } = await loadPlans()
+        const { history: nextHistory, ...next } = change({ ...before, history })
+        if (nextHistory) {
+          await changes.save(nextHistory)
+        }
+        if (Object.keys(next).length > 0) {
+          await plans.save({ ...before, ...next })
+        }
       },
     }),
     today: () => dayOf(new Date()),
