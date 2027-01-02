@@ -395,10 +395,10 @@ export const ChangesView = ({
   since: Day | null
 }): ReactElement => {
   const { history, today } = workspace
-  const first = firstDayOf(history) ?? today
-  const yesterday = addDays(today, -1)
+  // The history begins with the plan at the end of its first day, so changes come after that.
+  const first = addDays(firstDayOf(history) ?? today, 1)
   const weekAgo = addDays(today, -7)
-  const since = asked !== null && asked >= first && asked < today ? asked : latest(first, weekAgo)
+  const since = asked !== null && asked >= first && asked <= today ? asked : latest(first, weekAgo)
   const choices = [
     { name: '1 week', day: weekAgo },
     { name: '2 weeks', day: addDays(today, -14) },
@@ -406,9 +406,10 @@ export const ChangesView = ({
     { name: `Start of ${period.name}`, day: period.startOn },
   ].filter(
     ({ day }, index, all) =>
-      day >= first && day < today && all.findIndex((one) => one.day === day) === index,
+      day >= first && day <= today && all.findIndex((one) => one.day === day) === index,
   )
-  const compared = comparePlans(history, period.id, since, today)
+  // That day counts too.
+  const compared = comparePlans(history, period.id, addDays(since, -1), today)
   const changed = compared.filter(({ changes }) => changes.length > 0)
   const same = compared.filter(({ changes }) => changes.length === 0)
   return (
@@ -420,7 +421,7 @@ export const ChangesView = ({
           </nav>
           <h1>What changed</h1>
         </div>
-        {first < today && (
+        {first <= today && (
           <div className="actions since">
             {choices.length > 1 && (
               <nav className="switch" aria-label="Since">
@@ -441,7 +442,7 @@ export const ChangesView = ({
               value={since}
               required
               min={first}
-              max={yesterday}
+              max={today}
               onSave={(day) => {
                 goTo(changesHref(period.id, day))
               }}
@@ -449,7 +450,7 @@ export const ChangesView = ({
           </div>
         )}
       </div>
-      {first === today ? (
+      {first > today ? (
         <p className="empty">
           The history of this plan starts today. From tomorrow on, this page shows what changed.
         </p>

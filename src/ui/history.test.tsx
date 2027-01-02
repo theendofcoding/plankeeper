@@ -3,7 +3,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { addDays } from '../core/day.ts'
-import { changesByDay } from '../core/history.ts'
+import { changesByDay, planOn } from '../core/history.ts'
 import { changesHref, projectHref } from './route.ts'
 import { open, projectCalled, services, setUp, TODAY } from './testing.tsx'
 
@@ -53,9 +53,12 @@ it('shows what changed in a period since an earlier day', async () => {
   choose(addDays(TODAY, -31))
   await screen.findByText(/^Since Feb 28: /u)
   expect(cellsOf('Security audit export')[0]).toBe('was 2 now 1')
+  // That day counts too.
   choose(addDays(TODAY, -1))
-  await screen.findByText('Nothing changed in Cycle 7 since Mar 30.')
-  expect(globalThis.location.hash).toBe('#changes-core-7--2026-03-30')
+  await screen.findByText('Since Mar 30: 1 project changed.')
+  choose(TODAY)
+  await screen.findByText('Nothing changed in Cycle 7 since Mar 31.')
+  expect(globalThis.location.hash).toBe('#changes-core-7--2026-03-31')
   expect(screen.getByLabelText('Since', { selector: 'input' })).toBe(since)
 })
 
@@ -140,6 +143,18 @@ it('starts on the first day someone uses it, and says so', async () => {
   await open(changesHref('core-7'), 'What changed')
   screen.getByText(/^The history of this plan starts today\./u)
   expect(screen.queryByLabelText('Since')).toBeNull()
+})
+
+it('shows what changed on the day after the first one', async () => {
+  const { load } = services.planStore
+  services.planStore.load = async () => {
+    const { history, ...plans } = await load()
+    const before = addDays(TODAY, -1)
+    const start = [...planOn(history, before).values()].map((one) => ({ ...one, on: before }))
+    return { ...plans, history: start }
+  }
+  await open(changesHref('core-7'), 'What changed')
+  screen.getByText('Nothing changed in Cycle 7 since Mar 31.')
 })
 
 it('still shows the plan when the history cannot be saved', async () => {
