@@ -55,6 +55,7 @@ import { lastToEnd } from '../core/waiting.ts'
 import type { PlanFields, ProjectFields } from '../ports.ts'
 import { lateProjects } from './ByPerson.tsx'
 import { ALL_DONE, deliveredText, pausedText, quietText } from './ByPriority.tsx'
+import { PlanHistory } from './History.tsx'
 import { NewIssueDialog } from './IssueDialog.tsx'
 import { cardId } from './Lanes.tsx'
 import {
@@ -1015,6 +1016,7 @@ export const ProjectView = ({
               workspace={workspace}
             />
             <Relations of={project} workspace={workspace} />
+            <PlanHistory planned={planned} workspace={workspace} />
           </Texts>
         </div>
 

@@ -35,6 +35,7 @@ import { carryOver, moveToPeriod } from './planChanges.ts'
 import { NewProjectDialog, PeriodDialog } from './PlanDialogs.tsx'
 import { draftText, placeOf } from './ProjectBar.tsx'
 import {
+  changesHref,
   elementWithId,
   fieldNamed,
   focusNext,
@@ -529,6 +530,9 @@ export const PlanView = ({
               </p>
             </div>
             <div className="actions">
+              <a className="button" href={changesHref(period.id)}>
+                What changed
+              </a>
               {!isOver && (
                 <button
                   type="button"

@@ -354,7 +354,7 @@ input[type='checkbox'] {
   display: grid;
   gap: 28px;
 }
-.band button {
+.band :is(button, .button) {
   background-color: transparent;
   color: #fff;
   border-color: #4f8288;
@@ -2871,5 +2871,146 @@ dialog.wide {
     grid-template-columns: repeat(var(--columns), 78vw);
     overflow-x: auto;
     scroll-snap-type: x proximity;
+  }
+}
+
+/* What it was, and what it is now. */
+del {
+  color: var(--soft);
+}
+ins {
+  font-weight: 600;
+  text-decoration: none;
+}
+.since {
+  align-items: end;
+}
+.compared {
+  width: 100%;
+  margin-top: 16px;
+}
+.compared th {
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.compared td {
+  padding-block: 12px;
+  vertical-align: top;
+}
+.compared tr > :last-child {
+  padding-right: 0;
+}
+.compared td:nth-child(2) {
+  width: 40%;
+}
+.compared td > :is(a, span, b) {
+  margin-inline-end: 8px;
+  font-weight: 600;
+}
+/* A date or a count is hard to read in two lines. */
+.compared td:is(:nth-child(3), :nth-child(5)) {
+  white-space: nowrap;
+}
+.compared b {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--teal-tint);
+  font-size: 13px;
+}
+.compared td > :is(del, ins) {
+  display: block;
+}
+.compared td:first-child > :is(del, ins) {
+  display: inline;
+}
+.same {
+  margin-top: 16px;
+}
+.reason {
+  color: var(--soft);
+  font-size: 14px;
+}
+form.reason {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.reason input {
+  flex: 1 1 200px;
+}
+p.reason .quiet {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+}
+p.reason > span {
+  margin-inline-end: 8px;
+}
+/* Easy to hit with a finger, without a gap between the lines. */
+p.reason .quiet::after {
+  content: '';
+  position: absolute;
+  /* Not over the title above it. */
+  inset: 0 -8px -12px;
+}
+.plan-history > ol {
+  margin-top: 8px;
+}
+.plan-history > ol > li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.plan-history time {
+  color: var(--soft);
+}
+.plan-history small {
+  display: block;
+  color: var(--soft);
+}
+.plan-history > .quiet {
+  padding-inline: 0;
+}
+/* Each project is a card, and each cell says what it is. */
+@media (max-width: 760px) {
+  .compared :is(tbody, tr, td) {
+    display: block;
+  }
+  .compared thead {
+    display: none;
+  }
+  .compared tr {
+    display: grid;
+    gap: 4px;
+    padding-block: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .compared td {
+    padding: 0;
+    border: 0;
+  }
+  .compared td:nth-child(2) {
+    order: -1;
+    width: auto;
+  }
+  .compared td[data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    position: relative;
+    padding-left: 88px;
+  }
+  .compared td[data-label]::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    color: var(--soft);
   }
 }

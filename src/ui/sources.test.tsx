@@ -151,6 +151,7 @@ it('starts with a repository when there is none', async () => {
     people: [],
     periods: [],
     plans: [],
+    history: [],
   })
   const user = await open('', 'Connect your first repository')
   await screen.findByText('Recent')

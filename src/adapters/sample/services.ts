@@ -209,6 +209,10 @@ export const createSampleServices = (today: () => Day = () => dayOf(new Date()))
       added = people
       Object.assign(data, rest)
     },
+    loadHistory: async () => data.history,
+    updateHistory: async (change) => {
+      data.history = change(data.history)
+    },
   })
 
   return { tracker, sources: sourceStore, planStore, today }

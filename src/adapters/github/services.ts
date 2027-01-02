@@ -1,5 +1,6 @@
 /** Projects and issues in GitHub, and the plan in files. See `server.ts`. */
 import { dayOf } from '../../core/day.ts'
+import type { PlanEntry } from '../../core/history.ts'
 import { isNormalizedError, noThrow } from '../../noThrow.ts'
 import { Refusal, type Services } from '../../ports.ts'
 import { createPlanStore, type Plans } from '../planStore.ts'
@@ -73,6 +74,7 @@ const savedFile = <T>(name: string, first: T): Saved<T> => ({
 export const createGithubServices = (): Services => {
   const repos = savedFile<Repository[]>('sources', [])
   const plans = savedFile<Plans>('plan', { teams: [], people: [], periods: [], plans: [] })
+  const changes = savedFile<PlanEntry[]>('changes', [])
   return {
     tracker: createGithubTracker({
       send,
@@ -92,6 +94,10 @@ export const createGithubServices = (): Services => {
       update: async (change) => {
         const before = await plans.load()
         await plans.save({ ...before, ...change(before) })
+      },
+      loadHistory: changes.load,
+      updateHistory: async (change) => {
+        await changes.save(change(await changes.load()))
       },
     }),
     today: () => dayOf(new Date()),

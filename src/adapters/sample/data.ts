@@ -1,5 +1,6 @@
 /** A fictional company with two teams. Dates follow today, so the demo is always mid-period. */
 import { addDays, type Day, isWorkday, type Span } from '../../core/day.ts'
+import type { PlanEntry } from '../../core/history.ts'
 import {
   type Comment,
   type Issue,
@@ -114,7 +115,17 @@ type SampleProject = {
   relatedTo?: string
   /** When it is not the one of its team. */
   source?: string
+  /** When it came into the plan, if that was after the start. */
+  plannedOn?: number
+  /** What was different before someone changed the plan on a day, oldest first. */
+  changes?: SampleChange[]
   issues: SampleIssue[]
+}
+
+type SampleChange = {
+  on: number
+  was: Partial<Pick<SampleProject, 'start' | 'due' | 'period'>> & { rank?: number; who?: number[] }
+  reason?: string
 }
 
 const doneOn = (started: number, finished: number): [number, Status][] => [
@@ -182,6 +193,10 @@ const PROJECTS: SampleProject[] = [
     period: 'core-7',
     duration: 5,
     isFirm: true,
+    changes: [
+      { on: -30, was: { rank: 2.5, due: 5 }, reason: 'A customer needs it for their own audit.' },
+      { on: -12, was: { due: 5 }, reason: 'The auditor asked for one more file format.' },
+    ],
     issues: [
       {
         title: 'List the evidence the auditor asks for',
@@ -302,6 +317,7 @@ const PROJECTS: SampleProject[] = [
     due: null,
     period: 'core-7',
     duration: 4,
+    changes: [{ on: -3, was: { who: [2, 3] } }],
     issues: [
       { title: 'Collect searches with no results', who: 2, moves: doneOn(-27, -23) },
       { title: 'Match words with one wrong letter', who: 4, moves: doneOn(-22, -15) },
@@ -324,6 +340,7 @@ const PROJECTS: SampleProject[] = [
     due: 30,
     period: 'core-7',
     duration: 5,
+    changes: [{ on: -5, was: { due: 23 }, reason: 'Large customers have to move one at a time.' }],
     issues: [
       { title: 'Write new files to both places', who: 4, moves: doneOn(-13, -6) },
       { title: 'Copy existing files', who: 3, moves: [[-5, 'in-progress']] },
@@ -362,6 +379,7 @@ const PROJECTS: SampleProject[] = [
     due: 38,
     period: 'core-7',
     duration: 3,
+    changes: [{ on: -5, was: { start: 7, due: 31 } }],
     issues: [
       { title: 'Create a passkey from settings' },
       { title: 'Sign in with a passkey' },
@@ -394,6 +412,9 @@ const PROJECTS: SampleProject[] = [
     due: null,
     period: 'core-8',
     duration: 6,
+    changes: [
+      { on: -2, was: { period: 'core-7' }, reason: 'It does not fit next to the new storage.' },
+    ],
     issues: [],
   },
   {
@@ -413,6 +434,7 @@ const PROJECTS: SampleProject[] = [
     due: null,
     period: 'core-7',
     duration: 8,
+    plannedOn: -4,
     issues: [],
   },
   {
@@ -439,6 +461,7 @@ const PROJECTS: SampleProject[] = [
     due: 3,
     period: 'mobile-4',
     duration: 1.5,
+    changes: [{ on: -4, was: { due: -3 } }],
     issues: [
       { title: 'Measure the start on old phones', who: 8, moves: doneOn(-10, -6) },
       { title: 'Load the news after the first screen', who: 8, moves: doneOn(-6, -1) },
@@ -485,12 +508,22 @@ const SUPPORT: SampleIssue[] = [
   { title: 'Wrong time zone in a report', who: 0, created: -5, moves: doneOn(-4, -2) },
 ]
 
+/** Canceled, so only the history still has it. */
+const CANCELED = {
+  title: 'Logo of the customer on invoices',
+  on: -4,
+  reason: 'Only one asked for it.',
+}
+/** When the history starts. */
+const KNOWN_FROM = -42
+
 const member = (person: number, own: Partial<Omit<Member, 'personId'>> = {}): Member => ({
   ...defaultMember(personId(person)),
   ...own,
 })
 
 export type SampleData = {
+  history: PlanEntry[]
   projects: Project[]
   issues: Issue[]
   teams: Team[]
@@ -590,6 +623,7 @@ export const createSampleData = (today: Day): SampleData => {
     ],
     plans: [],
     comments: {},
+    history: [],
   }
 
   /** In the time zone of the viewer. */
@@ -629,6 +663,55 @@ export const createSampleData = (today: Day): SampleData => {
     data.comments[names.id] = commentsFrom(one.comments)
   }
 
+  /** What the tool would have kept, had it been there all along. */
+  const historyOf = (
+    { period, plannedOn = KNOWN_FROM, changes = [], ...sample }: SampleProject,
+    projectId: string,
+  ): PlanEntry[] => {
+    const issues = data.issues.filter((one) => one.projectId === projectId)
+    const first = day(plannedOn)
+    const moments = [
+      first,
+      ...changes.map(({ on }) => day(on)),
+      ...issues.map(({ createdOn }) => createdOn),
+      ...(sample.finished === undefined ? [] : [day(sample.finished)]),
+    ]
+    const days = [...new Set(moments)]
+      .filter((on) => on >= first)
+      .toSorted((one, other) => one.localeCompare(other))
+    const rank = data.plans.length
+    const isPlanned = period !== null || changes.length > 0
+    return (isPlanned ? days : []).map((on) => {
+      // Of what was different until a later day, the first one to end counts.
+      const was = changes
+        .filter((one) => day(one.on) > on)
+        .reduceRight<SampleChange['was']>((all, one) => ({ ...all, ...one.was }), {})
+      const now = {
+        start: sample.start,
+        due: sample.due,
+        period,
+        rank,
+        who: sample.on ?? [],
+        ...was,
+      }
+      return {
+        projectId,
+        on,
+        title: sample.title,
+        periodId: now.period,
+        rank: now.rank,
+        startOn: now.start === null ? null : workday(now.start),
+        dueOn: now.due === null ? null : workday(now.due),
+        finishedOn:
+          sample.finished !== undefined && day(sample.finished) <= on ? day(sample.finished) : null,
+        personIds: now.who.map((index) => personId(index)),
+        issueIds: issues.filter(({ createdOn }) => createdOn <= on).map(({ id }) => id),
+        isGone: false,
+        reason: changes.find((one) => day(one.on) === on)?.reason ?? '',
+      }
+    })
+  }
+
   for (const sample of PROJECTS) {
     const sourceId = sample.source ?? (sample.period === 'mobile-4' ? 'mobile-app' : 'web-app')
     const { id: projectId, key } = namesFor(sourceId, nextNumber++)
@@ -663,7 +746,28 @@ export const createSampleData = (today: Day): SampleData => {
         one.created === undefined ? workday(Math.min(sample.start ?? 0, -1)) : day(one.created)
       addIssue(one, sourceId, projectId, createdOn)
     }
+    data.history.push(...historyOf(sample, projectId))
   }
+  const canceled: PlanEntry = {
+    projectId: namesFor('web-app', 100).id,
+    on: day(KNOWN_FROM),
+    title: CANCELED.title,
+    periodId: 'core-7',
+    rank: 5.5,
+    startOn: null,
+    dueOn: null,
+    finishedOn: null,
+    personIds: [],
+    issueIds: [],
+    isGone: false,
+    reason: '',
+  }
+  data.history.push(canceled, {
+    ...canceled,
+    on: day(CANCELED.on),
+    isGone: true,
+    reason: CANCELED.reason,
+  })
   for (const one of SUPPORT) {
     addIssue(one, 'web-app', null, day(one.created ?? 0))
   }

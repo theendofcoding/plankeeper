@@ -4,6 +4,7 @@
  * inside a Claude artifact.
  */
 import { useSyncExternalStore } from 'react'
+import type { Day } from '../core/day.ts'
 
 /** The two ways to look at the plan. */
 export type Grouping = 'priority' | 'person'
@@ -25,6 +26,7 @@ export type Screen =
   /** Of some projects, or without `projects`, of every active one. */
   | ({ view: 'board'; slug: string | null; projects: string | null } & Whose)
   | ({ view: 'issues'; slug: string } & Whose)
+  | { view: 'changes'; slug: string; since: Day | null }
 
 export type Route = Screen
 
@@ -67,6 +69,9 @@ export const issuesHref = (
 export const issueHref = (issueId: string): string => `#issue-${slugFor(issueId)}`
 /** What someone sees first. */
 export const HOME_HREF = '#'
+/** What changed in the plan of a period since a day. Without one, over the last week. */
+export const changesHref = (periodId: string, since: Day | null = null): string =>
+  `#changes-${listsOf([periodId, ...(since === null ? [] : [since])], [], [])}`
 /** Where the issues come from. */
 export const SOURCES_HREF = '#sources'
 
@@ -182,6 +187,10 @@ export const parseRoute = (hash: string): Route => {
   }
   if (slug !== null && (view === 'project' || view === 'issue')) {
     return { view, slug }
+  }
+  if (slug !== null && view === 'changes') {
+    const [since = ''] = people
+    return { view, slug, since: /^\d{4}-\d{2}-\d{2}$/u.test(since) ? since : null }
   }
   if (view === 'people') {
     return { view: 'plan', by: 'person', slug }

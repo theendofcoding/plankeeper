@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Day } from '../core/day.ts'
+import { missingEntries, type PlanEntry, withEntries } from '../core/history.ts'
 import {
   type Issue,
   type Period,
@@ -33,6 +34,7 @@ type Data = {
   periods: StoredPeriod[]
   /** Also of projects that are not on the screen, because their source was removed. */
   plans: ProjectPlan[]
+  history: PlanEntry[]
   today: Day
 }
 
@@ -112,6 +114,8 @@ const storingPeriods = (store: PlanStore, unused: readonly StoredPeriod[]): Plan
     removeMember: async (...args) => store.removeMember(...args),
     createPeriod: async (...args) => store.createPeriod(...args),
     setWorksOn: async (...args) => store.setWorksOn(...args),
+    saveHistory: async (...args) => store.saveHistory(...args),
+    saveReason: async (...args) => store.saveReason(...args),
     updatePeriod: async (id, fields) => {
       await keep(id)
       await store.updatePeriod(id, fields)
@@ -236,7 +240,22 @@ export const useWorkspace = ({ tracker, sources, planStore, today }: Services): 
         startOver()
       }
       const work = { projects, issues, people, sources: chosen, removed }
-      loadedRef.current = { ...plan, ...work, added: plan.people, today: today() }
+      // Someone can have changed it in the tracker too, so each look at the plan compares.
+      const entries = missingEntries(
+        planProjects(work, { periods: [], plans: plan.plans }),
+        plan.history,
+        today(),
+        (id) => chosen.some((source) => !source.isLost && source.id === sources.sourceIdOf(id)),
+      )
+      if (entries.length > 0) {
+        const saved = await noThrow(async () => planStore.saveHistory(entries))
+        if (isNormalizedError(saved)) {
+          // The plan itself is fine. The next look finds the same.
+          console.error(saved.cause)
+        }
+      }
+      const history = withEntries(plan.history, entries)
+      loadedRef.current = { ...plan, ...work, history, added: plan.people, today: today() }
       return loadedRef.current
     },
     [tracker, sources, planStore, today, startOver],
@@ -399,6 +418,7 @@ export const useWorkspace = ({ tracker, sources, planStore, today }: Services): 
       sources: data.sources,
       removed: data.removed,
       plans: data.plans,
+      history: data.history,
       periods,
       isUsed: ({ id }) => data.periods.some((one) => one.id === id),
       projects: planProjects(
