@@ -457,6 +457,34 @@ const PROJECTS: SampleProject[] = [
   },
 ]
 
+/** Work that came in and belongs to no project, for the team with a support rotation. */
+const SUPPORT: SampleIssue[] = [
+  {
+    title: 'Invoice shows the old company name',
+    created: -1,
+    description: 'A customer moved to a new legal entity last week. Their invoices have to follow.',
+  },
+  { title: 'Customer cannot open an export from last year', created: 0 },
+  {
+    title: 'Reset link expires too early',
+    who: 0,
+    created: -3,
+    moves: [[-1, 'in-progress']],
+    comments: [[-1, '15:20', 0, 'The mail server of this customer holds messages for an hour.']],
+  },
+  {
+    title: 'Two accounts with the same email address',
+    who: 0,
+    created: -4,
+    moves: [
+      [-3, 'in-progress'],
+      [-2, 'blocked'],
+    ],
+    comments: [[-2, '10:12', 0, 'Waiting for the customer to say which one they want to keep.']],
+  },
+  { title: 'Wrong time zone in a report', who: 0, created: -5, moves: doneOn(-4, -2) },
+]
+
 const member = (person: number, own: Partial<Omit<Member, 'personId'>> = {}): Member => ({
   ...defaultMember(personId(person)),
   ...own,
@@ -578,6 +606,28 @@ export const createSampleData = (today: Day): SampleData => {
     }))
 
   let nextNumber = 101
+  const addIssue = (
+    one: SampleIssue,
+    sourceId: string,
+    projectId: string | null,
+    createdOn: Day,
+  ): void => {
+    const names = namesFor(sourceId, nextNumber++)
+    data.issues.push({
+      ...names,
+      url: null,
+      projectId,
+      title: one.title,
+      description: one.description ?? '',
+      canDelete: true,
+      assigneeId: one.who === undefined ? null : personId(one.who),
+      createdOn,
+      createdAt: momentOf(createdOn, '09:30'),
+      statusChanges: (one.moves ?? []).map(([on, to]) => ({ on: day(on), to })),
+      ...relationsOf(names.id, one, data.issues),
+    })
+    data.comments[names.id] = commentsFrom(one.comments)
+  }
 
   for (const sample of PROJECTS) {
     const sourceId = sample.source ?? (sample.period === 'mobile-4' ? 'mobile-app' : 'web-app')
@@ -609,24 +659,13 @@ export const createSampleData = (today: Day): SampleData => {
       suggested: null,
     })
     for (const one of sample.issues) {
-      const names = namesFor(sourceId, nextNumber++)
       const createdOn =
         one.created === undefined ? workday(Math.min(sample.start ?? 0, -1)) : day(one.created)
-      data.issues.push({
-        ...names,
-        url: null,
-        projectId,
-        title: one.title,
-        description: one.description ?? '',
-        canDelete: true,
-        assigneeId: one.who === undefined ? null : personId(one.who),
-        createdOn,
-        createdAt: momentOf(createdOn, '09:30'),
-        statusChanges: (one.moves ?? []).map(([on, to]) => ({ on: day(on), to })),
-        ...relationsOf(names.id, one, data.issues),
-      })
-      data.comments[names.id] = commentsFrom(one.comments)
+      addIssue(one, sourceId, projectId, createdOn)
     }
+  }
+  for (const one of SUPPORT) {
+    addIssue(one, 'web-app', null, day(one.created ?? 0))
   }
   return data
 }

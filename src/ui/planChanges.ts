@@ -425,9 +425,12 @@ const finishTexts = (
 /** What to say when this issue goes away. */
 export const noticeWithout = (
   { id }: Issue,
-  planned: PlannedProject,
+  planned: PlannedProject | null,
   workspace: Workspace,
 ): Notice => {
+  if (!planned) {
+    return { text: '' }
+  }
   const { project, issues } = planned
   const others = issues.filter((one) => one.id !== id)
   const isLast = !areAllDone(issues) && areAllDone(others) && project.finishedOn === null
@@ -439,7 +442,7 @@ export const noticeWithout = (
     : { text: finishTexts(planned, others, workspace).join(' ') }
 }
 
-const laterTexts = (projectId: string, howMany: number, workspace: Workspace): string[] => {
+const laterTexts = (projectId: string | null, howMany: number, workspace: Workspace): string[] => {
   const { projects, today } = workspace
   const planned = projects.find(({ project }) => project.id === projectId)
   if (!planned) {
@@ -468,7 +471,7 @@ const laterTexts = (projectId: string, howMany: number, workspace: Workspace): s
 }
 
 /** The projects of the issues that were added since these were loaded. That waits for every save. */
-const addedSince = new WeakMap<Workspace['projects'], string[]>()
+const addedSince = new WeakMap<Workspace['projects'], (string | null)[]>()
 
 type NewIssue = {
   title: string
@@ -481,7 +484,7 @@ type NewIssue = {
 /** `isWhole` is `false` when only its description could not be saved. */
 const createIssue = async (
   { tracker }: Workspace,
-  projectId: string,
+  projectId: string | null,
   { title, sourceId, description, images, assigneeId }: NewIssue,
 ): Promise<{ id: string; isWhole: boolean }> => {
   const created = await noThrow(async () =>
@@ -512,8 +515,8 @@ const createIssue = async (
 
 export const addIssue = async (
   workspace: Workspace,
-  projectId: string,
-  { isInSight, ...issue }: NewIssue & { isInSight: boolean },
+  projectId: string | null,
+  { whyNotHere, ...issue }: NewIssue & { whyNotHere: string | null },
 ): Promise<Outcome> => {
   const { run, nameOf } = workspace
   const { title, assigneeId } = issue
@@ -526,7 +529,7 @@ export const addIssue = async (
       text: [
         `Added “${title}”${assigneeId === null ? '' : ` for ${nameOf(assigneeId)}`}.`,
         ...(isWhole ? [] : ['Its description could not be saved. Open it to try again.']),
-        ...(isInSight ? [] : ['This board does not show it, because of the choice of people.']),
+        ...(whyNotHere === null ? [] : [whyNotHere]),
         ...later,
       ].join(' '),
       link: { text: 'Open issue', href: issueHref(id) },
@@ -553,6 +556,41 @@ export const assignIssue = async (
     },
     expected: { id, assigneeId },
   })
+
+const NOT_STARTED = 'Its project has not started, so the team board leaves it out.'
+
+/** Gives an issue to another project, or to support when that is `null`. */
+export const changeProject = async (
+  workspace: Workspace,
+  issue: Issue,
+  projectId: string | null,
+): Promise<Outcome> => {
+  const { projects, tracker, run, today } = workspace
+  const { id, title, projectId: before } = issue
+  const planned = (one: string | null): PlannedProject | null =>
+    projects.find(({ project }) => project.id === one) ?? null
+  const to = planned(projectId)
+  const isGone =
+    currentStatus(issue) === 'todo' &&
+    to !== null &&
+    projectState(to.project, today) === 'not-started'
+  // What it does to the other expected finish is less important, and two of them are hard to read.
+  const { text, link } = noticeWithout(issue, planned(before), workspace)
+  return run(async () => tracker.setProject(id, projectId), {
+    notice: {
+      text: [
+        `Moved “${title}” to ${to === null ? 'support' : `“${to.project.title}”`}.`,
+        ...(to ? finishTexts(to, [...to.issues, { ...issue, projectId }], workspace) : []),
+        ...(isGone ? [NOT_STARTED] : []),
+        ...(link ? [text] : []),
+      ].join(' '),
+      ...(link && { link }),
+      undo: async () =>
+        run(async () => tracker.setProject(id, before), { expected: { id, projectId: before } }),
+    },
+    expected: { id, projectId },
+  })
+}
 
 /** Who gets an issue when it starts and nobody has it, with the link of their board. */
 export type Taker = { id: string; name: string; href: string }
@@ -602,8 +640,8 @@ export const moveIssue = async (
     await tracker.moveIssue(id, status)
   }
   const link = (() => {
-    if (isLast || isGone) {
-      return { text: 'Open project', href: projectHref(projectId) }
+    if (own && (isLast || isGone)) {
+      return { text: 'Open project', href: projectHref(own.project.id) }
     }
     if (to === 'blocked') {
       return { text: 'Say why', href: issueHref(id), field: 'comment' }
@@ -625,7 +663,7 @@ export const moveIssue = async (
   const notice: Notice = {
     text: isLast
       ? `“${title}” is done, the last issue of “${own.project.title}”. Do customers have it?`
-      : `Moved “${title}” to ${where}.${isGone ? ' Its project has not started, so the team board leaves it out.' : ''}`,
+      : `Moved “${title}” to ${where}.${isGone ? ` ${NOT_STARTED}` : ''}`,
     undo: async () =>
       run(async () => save(from, null), {
         expected: { ...expected(to, from), assigneeId: issue.assigneeId },

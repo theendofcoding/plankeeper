@@ -6,10 +6,17 @@ import { listOf, peopleCount } from './parts.tsx'
 import type { Workspace } from './useWorkspace.ts'
 
 /** People with work in the tracker who are not on this team yet, those with the most first. */
-const suggestedFor = (team: Team, { projects, people }: Workspace): Person[] => {
+const suggestedFor = (team: Team, { projects, support, people }: Workspace): Person[] => {
   const counts = new Map<string, number>()
-  for (const { project, issues } of projects) {
-    const ids = new Set([project.ownerId, ...issues.map(({ assigneeId }) => assigneeId)])
+  const all = [
+    ...projects.map(({ project, issues }) => [
+      project.ownerId,
+      ...issues.map(({ assigneeId }) => assigneeId),
+    ]),
+    support.map(({ assigneeId }) => assigneeId),
+  ]
+  for (const some of all) {
+    const ids = new Set(some)
     for (const id of ids) {
       if (id !== null) {
         counts.set(id, (counts.get(id) ?? 0) + 1)

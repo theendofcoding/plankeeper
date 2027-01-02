@@ -111,11 +111,12 @@ These matter with a slow tracker, and are harmless with sample data:
 - Text typed while another change is being saved can be lost.
 - A comment that fails to save after someone opened its issue again, or on the full page, is not in the field there. It is after the next time.
 - The last one to save a description or a comment wins, also over a change that came while an editor was open, or in the minute before someone checked an item of it.
-- Only moving an issue, giving it to someone, canceling or deleting an issue or a project, adding or removing a relation, checking an item of a checklist, and editing a comment show at once. Other changes show once they are saved.
+- Only moving an issue, giving it to someone, canceling or deleting an issue or a project, giving an issue to another project, adding or removing a relation, checking an item of a checklist, and editing a comment show at once. Other changes show once they are saved.
 - With GitHub, two tabs or two people that save the plan at the same moment can undo each other.
 - On the server of a team, everyone uses one GitHub account. So anyone can edit a comment that someone else wrote here, and GitHub does not know who did what.
 - A project that someone transfers to another repository in GitHub gets another id, and loses its plan here.
 - When an undo cannot be saved, its button is gone.
+- A support issue that was under an issue that is not a project loses that place when it goes to a project. The undo does not give it back.
 - Adding a project takes two saves, one in the tracker and one in the plan. If the second fails, the project is in the backlog.
 - Using a suggested schedule takes several saves. If one fails, the rest is not saved, and the project it stopped at can look as if a person had planned it. Clear its dates, then suggest again.
 - Only the tracker knows whether a project is finished, or was canceled. While a source is removed or cannot be read, those count as hidden too, and nothing says so for what an earlier period left unfinished. When a repository is gone for good, this lasts until the periods with its projects are over.

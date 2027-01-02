@@ -1,6 +1,6 @@
 import { type ReactElement, useState } from 'react'
 import { addDays } from '../core/day.ts'
-import { type Period, shortName, type Source } from '../core/model.ts'
+import { type Period, shortName } from '../core/model.ts'
 import { isUsualLength, lengthOf, nameWithLength } from '../core/periods.ts'
 import { lastRank } from '../core/planning.ts'
 import {
@@ -20,6 +20,7 @@ import {
   SourceSelect,
   spanText,
   teamFirst,
+  usualSource,
 } from './parts.tsx'
 import { changePeriod, followingPeriod } from './planChanges.ts'
 import { projectHref } from './route.ts'
@@ -38,11 +39,6 @@ export const NewProjectDialog = ({
   const { projects, plans, people, sources, tracker, planStore, run } = workspace
   const [ownerId, setOwnerId] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
-  const countIn = ({ id }: Source): number =>
-    projects.filter((one) => one.project.sourceId === id && one.period?.teamId === period.team.id)
-      .length
-  /** Until someone chooses one, where most projects of the team are. */
-  const usual = sources.toSorted((one, other) => countIn(other) - countIn(one))[0]?.id
   const isMissingOne =
     hiddenIn(
       workspace,
@@ -52,8 +48,12 @@ export const NewProjectDialog = ({
     ).length > 0
   const [lastSource, setLastSource] = useRemembered(`new projects ${period.team.id}`, '')
   const sourceId =
-    openSource(sources, sources.some(({ id }) => id === lastSource) ? lastSource : (usual ?? ''))
-      ?.id ?? ''
+    openSource(
+      sources,
+      sources.some(({ id }) => id === lastSource)
+        ? lastSource
+        : usualSource(workspace, period.team.id),
+    )?.id ?? ''
   return (
     <Dialog title="Add a project" closeText="Cancel" onClose={onClose}>
       <form

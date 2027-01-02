@@ -21,7 +21,7 @@ It puts into practice the process from the book [_The End of Coding_](https://th
 - **Does it all fit?** Every project on one timeline, by priority or by person, with a visible buffer, against the end of the period.
 - **Who does what, and when?** Drag the projects to dates and people, or ask for a suggested schedule. It gives a reason for every change, and changes nothing until you accept it. When one project blocks another, the schedule keeps that order, and the plan warns when the dates break it.
 - **Does everyone have the right amount of work?** Who has no project, and who has too many at once.
-- **Who is on support?** A rotation that shares the turns, and plans the projects around them.
+- **Who is on support?** A rotation that shares the turns, and plans the projects around them. What comes in has its own row at the top of the board.
 - **What needs a conversation this week?** Projects that are late, stalled, blocked, growing, or without anyone.
 - **What is everyone doing today?** A board with the issues of one project, one person, or the whole team.
 
@@ -50,7 +50,7 @@ To see an end date slip, open “Team invitations without support”, which is o
 
 You need the [`gh`](https://cli.github.com) program, version 2.99 or later, signed in with `gh auth login`. Then run `npm run dev`, open <http://localhost:3100>, and choose a repository. You can add more on the Sources page, at the top right.
 
-Give the label `project` to an issue, and it is a project here. Its sub-issues are its issues, and they can be in other repositories. [SPEC.md](SPEC.md#github) says how the rest fits, and what GitHub does not know. Only people with access to one of the repositories can be added to your team.
+Give the label `project` to an issue, and it is a project here. Its sub-issues are its issues, and they can be in other repositories. Give the label `support` to an issue without a project, and it is in the support row of the board: for the team of who has it, or for every team with a support rotation while nobody does. [SPEC.md](SPEC.md#github) says how the rest fits, and what GitHub does not know. Only people with access to one of the repositories can be added to your team.
 
 What you change here changes your issues. The plan stays on your computer, in the folder `.data`, which git ignores. The history of statuses is there too, so keep that folder. To share one plan, see [the next section](#share-it-with-a-team).
 
@@ -127,7 +127,6 @@ This tool does what it was built for: it shows the core of the book's process at
 - **Intake:** collect ideas for projects, review them, and rank them by value and strategy, with an agent that proposes the order and gives its reasons.
 - **History of the plan:** what changed in scope, dates, and priority, when, and why.
 - **Reports:** a summary for leadership of what changed over a period, written from that history.
-- **A support lane** on the board, for incoming issues that belong to no project.
 - **Several versions of a plan,** to see what would happen. Jira has them in its Premium plan, as scenarios.
 - **Asking an agent** to change the plan, in plain language. Jira's AI can do this for capacity, in the Premium plan, and Linear's agent can update projects.
 - **Jira,** and then **Linear,** as two more trackers.

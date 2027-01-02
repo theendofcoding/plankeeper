@@ -1895,6 +1895,11 @@ form.inline .field {
   padding: 6px 6px 8px;
   font-size: 14px;
 }
+.group > small {
+  display: block;
+  margin-top: -6px;
+  padding: 0 6px 8px;
+}
 :is(.cell, .group) > .quiet {
   min-height: 36px;
   margin-top: 6px;
@@ -2209,6 +2214,19 @@ dialog.wide {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 14px;
+}
+.of-project {
+  display: grid;
+  /* On a phone, next to the two others, there would be no room for a title. */
+  grid-column: 1 / -1;
+  justify-items: start;
+  gap: 4px;
+}
+.of-project > label {
+  width: 100%;
+}
+.of-project > a {
+  font-size: 14px;
 }
 .issue > aside > small {
   grid-column: 1 / -1;

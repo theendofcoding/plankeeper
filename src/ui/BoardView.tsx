@@ -1,12 +1,33 @@
 import { type ReactElement, useState, useSyncExternalStore } from 'react'
-import { hasRow, inLane, issuesOnBoard, RECENTLY_DONE_DAYS } from '../core/board.ts'
+import {
+  hasRow,
+  inLane,
+  issuesOnBoard,
+  isSupportOf,
+  RECENTLY_DONE_DAYS,
+  supportOnBoard,
+} from '../core/board.ts'
 import { isWithin } from '../core/day.ts'
-import { type Issue, type PlannedProject, type Status, STATUSES } from '../core/model.ts'
+import {
+  currentStatus,
+  type Issue,
+  type PlannedProject,
+  type Status,
+  STATUSES,
+} from '../core/model.ts'
 import { isAbove, projectState } from '../core/planning.ts'
 import { byFirstDifference } from '../core/sorting.ts'
 import { Choices } from './Choices.tsx'
 import { NewIssueDialog } from './IssueDialog.tsx'
-import { type Board, Columns, ProjectRows, ProjectState, type Row, useFolded } from './Lanes.tsx'
+import {
+  type Board,
+  Columns,
+  ProjectRows,
+  ProjectState,
+  type Row,
+  SUPPORT_ROW,
+  useFolded,
+} from './Lanes.tsx'
 import { Arrow, awayToday, hiddenIn, HiddenProjects, sentence } from './parts.tsx'
 import type { Taker } from './planChanges.ts'
 import {
@@ -63,7 +84,7 @@ export const BoardView = ({
   screen: Extract<Screen, { view: 'board' | 'issues' }>
   taker: Taker | null
 }): ReactElement => {
-  const { projects, people, periods, today, nameOf } = workspace
+  const { projects, people, periods, teams, today, nameOf } = workspace
   const [dialog, setDialog] = useDialog<'issue'>(`${team.id} ${useHash()}`)
   const [grouping, setGrouping] = useRemembered('board groups', 'project')
   const [finished, setFinished] = useRemembered('board finished', 'shown')
@@ -102,7 +123,10 @@ export const BoardView = ({
   const shown = chosen.length > 0 ? options.filter((one) => chosen.includes(one)) : options
   /** Where a new issue would show on this board. */
   const projectsToAddTo = shown.filter((one) => chosen.includes(one) || isActive(one))
-  const all = shown.flatMap((one) => onBoard(one))
+  /** Someone who chose projects looks at those. */
+  const support = chosen.length > 0 ? [] : supportOnBoard(workspace.support, team, teams, today)
+  const canBeSupport = chosen.length === 0 && team.supportPeople > 0
+  const all = [...support, ...shown.flatMap((one) => onBoard(one))]
 
   // What the plan of this period says too.
   const hidden = hiddenIn(
@@ -130,7 +154,8 @@ export const BoardView = ({
     ({ assigneeId }: Issue) => isForEveryone || who.includes(assigneeId ?? NOBODY),
   )
   const isGrouped = grouping === 'project' && !selected
-  const rows: Row[] = shown
+  const incoming = issues.filter(({ projectId }) => projectId === null)
+  const projectRows = shown
     .map((planned) => ({
       planned,
       issues: issues.filter(({ projectId }) => projectId === planned.project.id),
@@ -140,6 +165,13 @@ export const BoardView = ({
         (isForEveryone && chosen.includes(row.planned)) ||
         hasRow(row.planned, row.issues, today, { isForEveryone, isDoneHidden }),
     )
+  // It interrupts everything else, so it comes first.
+  const rows: Row[] = [
+    ...(incoming.some((one) => !isDoneHidden || currentStatus(one) !== 'done')
+      ? [{ planned: null, issues: incoming }]
+      : []),
+    ...projectRows,
+  ]
 
   const nameFor = (id: string): string => (id === NOBODY ? 'No assignee' : nameOf(id))
   const chosenIds = chosen.map(({ project }) => project.id)
@@ -193,6 +225,7 @@ export const BoardView = ({
 
   const board: Board = {
     workspace,
+    team,
     statuses: isDoneHidden ? STATUSES.filter((one) => one !== 'done') : STATUSES,
     issues,
     taker,
@@ -209,7 +242,7 @@ export const BoardView = ({
       return (
         <>
           {!selected && !isGrouped && count > 1 && <small>Most important project first</small>}
-          {projectsToAddTo.length > 0 && (
+          {(projectsToAddTo.length > 0 || canBeSupport) && (
             <button
               type="button"
               className="quiet"
@@ -330,12 +363,21 @@ export const BoardView = ({
       {dialog === 'issue' && (
         <NewIssueDialog
           projects={projectsToAddTo}
+          canBeSupport={canBeSupport}
           assigneeId={person ?? null}
-          isInSight={(id) => isForEveryone || who.includes(id ?? NOBODY)}
+          whyNotHere={(id, projectId) => {
+            if (projectId === null && !isSupportOf(id, team, teams)) {
+              return 'It is on the board of their team.'
+            }
+            return isForEveryone || who.includes(id ?? NOBODY)
+              ? null
+              : 'This board does not show it, because of the choice of people.'
+          }}
           onAdded={(projectId) => {
             // At the end of a row that shows everything, so that it is in sight.
-            setLong((now) => [...now, projectId])
-            folding.fold(projectId, false)
+            const row = projectId ?? SUPPORT_ROW
+            setLong((now) => [...now, row])
+            folding.fold(row, false)
           }}
           team={team}
           workspace={workspace}

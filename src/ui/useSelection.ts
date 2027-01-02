@@ -18,7 +18,7 @@ export type Selection = {
 type Asked = { teamId?: string | undefined; periodId?: string | undefined }
 
 /** What a link says about the team and the period. */
-const askedBy = (screen: Screen, { teams, periods, projects }: Workspace): Asked => {
+const askedBy = (screen: Screen, { teams, periods, projects, support }: Workspace): Asked => {
   const { view, slug } = screen
   if (slug === null) {
     return {}
@@ -31,7 +31,12 @@ const askedBy = (screen: Screen, { teams, periods, projects }: Workspace): Asked
     const period = projects.find(({ issues }) =>
       issues.some(({ id }) => slugFor(id) === slug),
     )?.period
-    return { teamId: period?.teamId, periodId: period?.id }
+    const assigneeId = support.find(({ id }) => slugFor(id) === slug)?.assigneeId
+    const [team, ...others] = teams.filter(({ members }) =>
+      members.some(({ personId }) => personId === assigneeId),
+    )
+    const supportTeam = others.length === 0 ? team : undefined
+    return { teamId: period?.teamId ?? supportTeam?.id, periodId: period?.id }
   }
   const period = view === 'plan' ? periods.find(({ id }) => slugFor(id) === slug) : undefined
   if (period) {

@@ -45,7 +45,8 @@ export type Tracker = {
   logo: string
   /**
    * `sources` has every one that someone chose, also a lost one, so that they can remove it. A project
-   * of a source comes with all its issues, also those in other sources.
+   * of a source comes with all its issues, also those in other sources. Of the support issues, those
+   * that were done more than `RECENTLY_DONE_DAYS` ago can be left out.
    *
    * `people` has everyone who has a project or an issue. The teams add the rest, with `findPeople`.
    * Runs again after every change to the tracker, so it has to include each one that was saved. And
@@ -72,7 +73,8 @@ export type Tracker = {
   ) => Promise<void>
   /** As with a project, rejects with a `Refusal` when the assignee has no access there. */
   createIssue: (
-    projectId: string,
+    /** `null` for a support issue. */
+    projectId: string | null,
     fields: Pick<IssueFields, 'title' | 'assigneeId'> & { sourceId: string },
   ) => Promise<Issue>
   /** Rejects with a `Refusal` when the new assignee has no access to where the issue lives. */
@@ -83,6 +85,8 @@ export type Tracker = {
     images?: readonly NewImage[],
   ) => Promise<void>
   moveIssue: (id: string, to: Status) => Promise<void>
+  /** Gives an issue to another project, or makes it a support issue. It stays in its source. */
+  setProject: (id: string, projectId: string | null) => Promise<void>
   /**
    * From here on, `id` can be that of a project too. Says that the other one blocks this one, or not
    * anymore. When that is so already, nothing changes. The screens offer no circle, but a tracker may

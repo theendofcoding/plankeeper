@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react'
 import { daysWaiting, inLane, isStarted } from '../core/board.ts'
-import { type Day, formatDay } from '../core/day.ts'
+import { type Day, formatDay, isWithin } from '../core/day.ts'
 import {
   currentStatus,
   type Issue,
@@ -18,12 +18,14 @@ import {
   type Project,
   type Status,
   STATUS_LABELS,
+  type Team,
 } from '../core/model.ts'
 import { projectState } from '../core/planning.ts'
 import { areAllDone, progressOn } from '../core/progress.ts'
 import { signalsFor } from '../core/signals.ts'
+import { supportOf } from '../core/team.ts'
 import { ALL_DONE } from './ByPriority.tsx'
-import { blockersText, hasLeft, plural, Signals, waitingText } from './parts.tsx'
+import { blockersText, hasLeft, listOf, plural, Signals, SUPPORT, waitingText } from './parts.tsx'
 import { moveIssue, type Taker } from './planChanges.ts'
 import { elementWithId, focusSoon, goTo, issueHref, projectHref, slugFor } from './route.ts'
 import { useRemembered } from './useRemembered.ts'
@@ -34,8 +36,8 @@ const SCROLL_PAUSE_MS = 150
 /** Of a project among others. The rest of its issues to do would push the next project off the screen. */
 const TODO_SHOWN = 5
 
-/** A project, with those of its issues that are on the board. */
-export type Row = { planned: PlannedProject; issues: Issue[] }
+/** A project, or support when that is `null`, with those of its issues that are on the board. */
+export type Row = { planned: PlannedProject | null; issues: Issue[] }
 
 /** For a project that is on the board before it starts, without its issues to do. */
 const startText = (project: Project, today: Day): string => {
@@ -47,26 +49,29 @@ const startText = (project: Project, today: Day): string => {
     : `, starts ${formatDay(project.startOn, today)}`
 }
 
-export const rowId = (projectId: string): string => `row ${projectId}`
+/** In the place of the id of a project. */
+export const SUPPORT_ROW = 'support'
+export const rowId = (projectId: string | null): string => `row ${projectId ?? SUPPORT_ROW}`
 export const cardId = (issueKey: string): string => `card ${issueKey}`
 
 const Card = ({
   issue,
-  project,
-  workspace: { nameOf, projects, today },
+  place,
+  workspace,
   onDragStart,
   onDragEnd,
 }: {
   issue: Issue
-  /** Only when the board does not say it another way. */
-  project: Project | undefined
+  /** The name of its project, only when the board does not say it another way. */
+  place: string | undefined
   workspace: Workspace
   onDragStart: () => void
   onDragEnd: () => void
 }): ReactElement => {
+  const { nameOf, today } = workspace
   const waiting = daysWaiting(issue, today)
   const movedOn = lastMovedOn(issue)
-  const blockers = blockersText(issue, projects)
+  const blockers = blockersText(issue, workspace)
   return (
     <li
       className="card"
@@ -88,12 +93,7 @@ const Card = ({
       <button type="button" id={cardId(issue.id)}>
         {issue.title}
       </button>
-      {project && (
-        <small>
-          {project.title}
-          {startText(project, today)}
-        </small>
-      )}
+      {place !== undefined && <small>{place}</small>}
       {issue.assigneeId === null ? (
         <small className="whose">
           <span>{issue.key}</span>{' '}
@@ -191,23 +191,26 @@ export const useFolded = (): Folding => {
 
 export type Board = {
   workspace: Workspace
+  team: Team
   /** The columns, from left to right. */
   statuses: readonly Status[]
   issues: readonly Issue[]
   taker: Taker | null
   /** Next to the name of a column. */
   noteOf: (status: Status) => ReactNode
-  /** The projects that show every issue to do. */
+  /** The rows that show every issue to do. */
   long: readonly string[]
   onLong: (long: string[]) => void
 }
 
+const rowOf = ({ projectId }: Issue): string => projectId ?? SUPPORT_ROW
+
 type CardDrag = {
   cardProps: (issue: Issue) => { onDragStart: () => void; onDragEnd: () => void }
-  /** With a project, for the cell of its row. Without one, for the whole column. */
+  /** With a row, for a cell of it. Without one, for the whole column. */
   zoneProps: (
     status: Status,
-    projectId?: string,
+    row?: string,
   ) => Record<'onDragOver' | 'onDragLeave' | 'onDrop', (event: DragEvent) => void> & {
     'data-target': true | undefined
   }
@@ -226,10 +229,9 @@ const useCardDrag = ({ workspace, issues, taker }: Board): CardDrag => {
       setTarget(null)
     },
   })
-  const zoneProps: CardDrag['zoneProps'] = (status, projectId) => ({
+  const zoneProps: CardDrag['zoneProps'] = (status, row) => ({
     onDragOver: (event) => {
-      const isElsewhere =
-        projectId !== undefined && dragged !== null && dragged.projectId !== projectId
+      const isElsewhere = row !== undefined && dragged !== null && rowOf(dragged) !== row
       // Dropping a card in its own column would do nothing.
       if (isElsewhere || (dragged && currentStatus(dragged) === status)) {
         setTarget(null)
@@ -253,7 +255,7 @@ const useCardDrag = ({ workspace, issues, taker }: Board): CardDrag => {
       }
     },
     'data-target':
-      (target === status && (projectId === undefined || projectId === dragged?.projectId)) ||
+      (target === status && (row === undefined || (dragged !== null && row === rowOf(dragged)))) ||
       undefined,
   })
   return { cardProps, zoneProps }
@@ -263,22 +265,22 @@ const Cards = ({
   board: { workspace, long, onLong },
   drag,
   issues,
-  projectId,
-  projectOf,
+  row,
+  placeOf,
 }: {
   board: Board
   drag: CardDrag
   /** All with the same status. */
   issues: readonly Issue[]
   /** The one that they are all from, when there are others on the board. */
-  projectId?: string
+  row?: string
   /** For a card that has to name its project. */
-  projectOf?: (issue: Issue) => Project | undefined
+  placeOf?: (issue: Issue) => string | undefined
 }): ReactElement => {
-  const isLong = projectId !== undefined && long.includes(projectId)
+  const isLong = row !== undefined && long.includes(row)
   const [first] = issues
   const isCut =
-    projectId !== undefined &&
+    row !== undefined &&
     first !== undefined &&
     currentStatus(first) === 'todo' &&
     issues.length > TODO_SHOWN + 1
@@ -290,7 +292,7 @@ const Cards = ({
           <Card
             key={issue.id}
             issue={issue}
-            project={projectOf?.(issue)}
+            place={placeOf?.(issue)}
             workspace={workspace}
             {...drag.cardProps(issue)}
           />
@@ -309,7 +311,7 @@ const Cards = ({
             else if (next) {
               focusSoon(() => elementWithId(cardId(next.id)))
             }
-            onLong(isLong ? long.filter((one) => one !== projectId) : [...long, projectId])
+            onLong(isLong ? long.filter((one) => one !== row) : [...long, row])
           }}
         >
           {isLong ? 'Show fewer' : `Show ${issues.length - TODO_SHOWN} more`}
@@ -331,6 +333,42 @@ const ColumnName = ({
   </>
 )
 
+/** Who is on support in a team, which a support row says next to its name. */
+const SupportState = ({
+  workspace: { periods, nameOf, today },
+  team,
+}: {
+  workspace: Workspace
+  team: Team
+}): ReactElement | null => {
+  if (team.supportPeople === 0) {
+    return null
+  }
+  const own = periods.filter(({ teamId }) => teamId === team.id)
+  const now = own
+    .flatMap(({ turns }) => turns)
+    .filter((turn) => turn.personIds.length > 0 && isWithin(today, turn))
+  const people = now.flatMap(({ personIds, to }) =>
+    personIds.map((id) => {
+      // Someone can have the next turn too.
+      const whole = supportOf(id, own).find((span) => isWithin(today, span))
+      return { name: nameOf(id), until: formatDay(whole?.to ?? to, today) }
+    }),
+  )
+  const [first] = people
+  if (!first) {
+    return <small>Nobody is on support today</small>
+  }
+  const names = listOf(people.map(({ name }) => name))
+  return (
+    <small>
+      {people.every(({ until }) => until === first.until)
+        ? `${names} ${people.length === 1 ? 'is' : 'are'} on support until ${first.until}`
+        : `On support: ${listOf(people.map(({ name, until }) => `${name} until ${until}`))}`}
+    </small>
+  )
+}
+
 /** For a wide screen. */
 export const ProjectRows = ({
   board,
@@ -342,7 +380,7 @@ export const ProjectRows = ({
   /** Not on the board of some people, so that they miss nothing. */
   folding: Folding | null
 }): ReactElement => {
-  const { workspace, statuses, issues, noteOf } = board
+  const { workspace, team, statuses, issues, noteOf } = board
   const drag = useCardDrag(board)
   return (
     <div className="rows" data-columns={statuses.length}>
@@ -361,7 +399,8 @@ export const ProjectRows = ({
         ))}
       </div>
       {rows.map(({ planned, issues: own }) => {
-        const { id, title } = planned.project
+        const id = planned?.project.id ?? SUPPORT_ROW
+        const title = planned?.project.title ?? SUPPORT
         const isClosed = folding?.isFolded(id) ?? false
         const hidden = own.filter((one) => statuses.includes(currentStatus(one)))
         return (
@@ -382,15 +421,25 @@ export const ProjectRows = ({
               )}
               <div>
                 <h3>
-                  <a id={rowId(id)} href={projectHref(id)}>
-                    {title}
-                  </a>
+                  {planned ? (
+                    <a id={rowId(id)} href={projectHref(id)}>
+                      {title}
+                    </a>
+                  ) : (
+                    <span id={rowId(null)} tabIndex={-1}>
+                      {title}
+                    </span>
+                  )}
                 </h3>
-                <ProjectState
-                  {...{ planned, workspace }}
-                  isShort
-                  saysBlocked={folding !== null && !isClosed}
-                />
+                {planned ? (
+                  <ProjectState
+                    {...{ planned, workspace }}
+                    isShort
+                    saysBlocked={folding !== null && !isClosed}
+                  />
+                ) : (
+                  <SupportState {...{ workspace, team }} />
+                )}
                 {isClosed && hidden.length > 0 && <small>{hiddenText(hidden)}</small>}
               </div>
             </div>
@@ -404,7 +453,7 @@ export const ProjectRows = ({
                     aria-label={STATUS_LABELS[status]}
                     {...drag.zoneProps(status, id)}
                   >
-                    <Cards board={board} drag={drag} issues={inLane(own, status)} projectId={id} />
+                    <Cards board={board} drag={drag} issues={inLane(own, status)} row={id} />
                   </div>
                 ))}
               </div>
@@ -502,8 +551,10 @@ export const Columns = ({
     showFirst()
   }, [about])
 
-  const projectOf = ({ projectId }: Issue): Project | undefined =>
-    workspace.projects.find(({ project }) => project.id === projectId)?.project
+  const nameOfRow = (project: Project | undefined): string =>
+    project ? `${project.title}${startText(project, workspace.today)}` : SUPPORT
+  const placeOf = ({ projectId }: Issue): string =>
+    nameOfRow(workspace.projects.find(({ project }) => project.id === projectId)?.project)
   return (
     <>
       <nav className="lane-links" aria-label="Columns" ref={linksRef}>
@@ -538,19 +589,18 @@ export const Columns = ({
                 board={board}
                 drag={drag}
                 issues={inLane(issues, status)}
-                {...(!isOneProject && { projectOf })}
+                {...(!isOneProject && { placeOf })}
               />
             ) : (
-              rows.map(({ planned: { project }, issues: own }) => {
+              rows.map(({ planned, issues: own }) => {
                 const cards = inLane(own, status)
+                const id = planned?.project.id ?? SUPPORT_ROW
                 return (
                   cards.length > 0 && (
-                    <div key={project.id} className="group">
-                      <h3>
-                        {project.title}
-                        {startText(project, workspace.today)}
-                      </h3>
-                      <Cards board={board} drag={drag} issues={cards} projectId={project.id} />
+                    <div key={id} className="group">
+                      <h3>{nameOfRow(planned?.project)}</h3>
+                      {!planned && <SupportState workspace={workspace} team={board.team} />}
+                      <Cards board={board} drag={drag} issues={cards} row={id} />
                     </div>
                   )
                 )

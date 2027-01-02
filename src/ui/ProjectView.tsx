@@ -524,7 +524,7 @@ const Issues = ({
   workspace: Workspace
 }): ReactElement => {
   const { issues } = planned
-  const { nameOf, projects, today } = workspace
+  const { nameOf, today } = workspace
   const [dialog, setDialog] = useDialog<'issue'>(useHash())
   return (
     <>
@@ -558,7 +558,7 @@ const Issues = ({
                   {[
                     issue.key,
                     issue.assigneeId === null ? 'No assignee' : nameOf(issue.assigneeId),
-                    blockersText(issue, projects),
+                    blockersText(issue, workspace),
                   ]
                     .filter((text) => text !== '')
                     .join(' · ')}

@@ -272,10 +272,16 @@ export const waitingText = (issue: Issue, days: number): string => {
   return days === 0 ? 'Blocked today' : `Blocked for ${plural(days, 'day')}`
 }
 
+/** What people call the issues without a project. */
+export const SUPPORT = 'Support'
+
 /** What an open issue has to wait for: "Blocked by #12 and #14". Empty when nothing blocks it. */
-export const blockersText = (issue: Issue, projects: readonly PlannedProject[]): string => {
+export const blockersText = (
+  issue: Issue,
+  workspace: Pick<Workspace, 'projects' | 'support'>,
+): string => {
   const keys =
-    currentStatus(issue) === 'done' ? [] : openBlockers(issue, projects).map(({ key }) => key)
+    currentStatus(issue) === 'done' ? [] : openBlockers(issue, workspace).map(({ key }) => key)
   return keys.length === 0 ? '' : `Blocked by ${listOf(keys)}`
 }
 
@@ -398,6 +404,14 @@ export const AddButton = ({
 export const openSource = (sources: readonly Source[], wantedId: string): Source | undefined => {
   const open = sources.filter(({ isLost }) => !isLost)
   return open.find(({ id }) => id === wantedId) ?? open[0]
+}
+
+/** Where most projects of a team are, until someone chooses a source. */
+export const usualSource = ({ sources, projects }: Workspace, teamId: string): string => {
+  const countIn = ({ id }: Source): number =>
+    projects.filter(({ project, period }) => project.sourceId === id && period?.teamId === teamId)
+      .length
+  return sources.toSorted((one, other) => countIn(other) - countIn(one))[0]?.id ?? ''
 }
 
 /** Where a new project or issue goes. With one source, there is usually nothing to choose. */

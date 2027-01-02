@@ -23,6 +23,7 @@ type Fields = {
   status?: string
   labels?: string[]
   parent?: number
+  parentLabels?: string[]
   parentRepo?: string
   repo?: string
   updatedAt?: string
@@ -70,7 +71,7 @@ type FakeIssue = Place & {
   updatedAt: string
   closedAt: string | null
   viewerCanDelete: boolean
-  parent: Place | null
+  parent: (Place & { labels?: { nodes: { name: string }[] } }) | null
   labels: { nodes: { name: string }[] }
   assignees: { nodes: { id: string; login: string; name: string | null }[] }
   blockedBy: { nodes: (Place | null)[] }
@@ -99,7 +100,13 @@ const issue = (number: number, fields: Fields = {}): FakeIssue => ({
   parent:
     fields.parent === undefined
       ? null
-      : { number: fields.parent, repository: placeOf(fields.parentRepo) },
+      : {
+          number: fields.parent,
+          repository: placeOf(fields.parentRepo),
+          labels: {
+            nodes: (fields.parentLabels ?? []).map((name) => ({ name })),
+          },
+        },
   labels: { nodes: (fields.labels ?? []).map((name) => ({ name })) },
   assignees: {
     nodes:
@@ -126,6 +133,7 @@ let time: string
 /** Whether GitHub refuses to say which statuses there are. */
 let isRefused: boolean
 let hasBlockedLabel: boolean
+let supportLabel: string | null
 let statusNames: string[]
 let comments: Record<string, unknown>[]
 /** What GitHub makes of a description. */
@@ -143,6 +151,7 @@ beforeEach(() => {
   time = '2026-03-10T12:00:00Z'
   isRefused = false
   hasBlockedLabel = false
+  supportLabel = null
   statusNames = Object.keys(CATEGORIES)
   comments = []
   descriptionPage = ''
@@ -212,6 +221,19 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
     }
     return { nodes: ids.map((id) => github.find((one) => one.id === id) ?? null) }
   }
+  if (name === 'Support') {
+    const { states, since = '' } = trusted<{ states: string[]; since?: string }>(variables)
+    return page(
+      repository,
+      issuesIn(repository).filter(
+        ({ labels, state, updatedAt }) =>
+          labels.nodes.some((one) => /^support$/iu.test(one.name)) &&
+          states.includes(state) &&
+          updatedAt >= since,
+      ),
+      variables.after,
+    )
+  }
   if (name === 'Changed') {
     const since = String(variables.since)
     return page(
@@ -241,8 +263,15 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
     return {
       repository: {
         id: `repository ${repository}`,
-        project: { id: 'project-label' },
-        blocked: hasBlockedLabel ? { id: 'blocked-label' } : null,
+        project: { nodes: [{ id: 'project-label', name: 'project' }] },
+        blocked: { nodes: hasBlockedLabel ? [{ id: 'blocked-label', name: 'blocked' }] : [] },
+        // GitHub also gives those that have the text in them.
+        support: {
+          nodes: [
+            { id: 'other-label', name: 'support-tools' },
+            ...(supportLabel === null ? [] : [{ id: 'support-label', name: supportLabel }]),
+          ],
+        },
         planningStatuses: { nodes: statusNames.map((one) => statusCalled(one)) },
       },
     }
@@ -252,14 +281,19 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
     return { createLabel: { label: { id: 'new-label' } } }
   }
   if (name === 'Create') {
-    const input = trusted<{ title: string; repositoryId: string; parentIssueId?: string }>(
-      variables.input,
-    )
+    const input = trusted<{
+      title: string
+      repositoryId: string
+      parentIssueId?: string
+      labelIds?: string[]
+    }>(variables.input)
     const parent = github.find(({ id }) => id === input.parentIssueId)?.number
     const next = issue(github.length + 1, {
       title: input.title,
       repo: input.repositoryId.replace('repository ', ''),
       ...(parent !== undefined && { parent }),
+      // Only the label of support has to be added first.
+      ...(input.labelIds?.includes('new-label') === true && { labels: ['support'] }),
     })
     github.push(next)
     return { createIssue: { issue: next } }
@@ -287,6 +321,25 @@ const answer = (name: string, variables: Record<string, unknown>): unknown => {
     }
     github = github.map((one) => (one.id === after.id ? after : one))
     return { updateIssue: { issue: after } }
+  }
+  if (name === 'AddToProject' || name === 'TakeOut') {
+    const before = github.find(({ id }) => id === variables.id)
+    const parent = github.find(({ id }) => id === variables.projectId)
+    if (!before || !parent) {
+      throw new Error('Unknown issue')
+    }
+    const isOut = name === 'TakeOut'
+    if (isOut && before.parent?.number !== parent.number) {
+      throw new Error('It is not a sub-issue of that one')
+    }
+    // GitHub does not count another parent as a change, so `updatedAt` stays.
+    const after = {
+      ...before,
+      parent: isOut ? null : { number: parent.number, repository: parent.repository },
+      ...(isOut && { labels: { nodes: [...before.labels.nodes, { name: 'support' }] } }),
+    }
+    github = github.map((one) => (one.id === after.id ? after : one))
+    return { changed: { subIssue: after } }
   }
   if (name === 'Cancel') {
     const before = github.find(({ id }) => id === variables.id)
@@ -391,8 +444,9 @@ const causeOf = async (change: () => Promise<void>): Promise<unknown> => {
   const failure = await noThrow(change)
   return isNormalizedError(failure) ? failure.cause : undefined
 }
-/** Without the one that always follows the projects. */
-const names = (): string[] => asked.map(({ name }) => name).filter((name) => name !== 'Related')
+/** Without those that always come with the projects. */
+const names = (): string[] =>
+  asked.map(({ name }) => name).filter((name) => name !== 'Related' && name !== 'Support')
 
 it('reads every page of projects, with their issues', async () => {
   github = [
@@ -616,6 +670,87 @@ it('adds an issue to its project', async () => {
     statusId: 'Todo',
   })
   expect((await tracker.load()).issues).toHaveLength(1)
+})
+
+it('reads the support issues that belong to no project', async () => {
+  time = '2026-03-30T12:00:00Z'
+  const labels = ['Support']
+  github = [
+    project(1),
+    issue(2, { labels }),
+    issue(3, { labels, parent: 1 }),
+    issue(4),
+    issue(5, { labels, closedAt: '2026-03-28T12:00:00Z', updatedAt: '2026-03-28T12:00:00Z' }),
+    issue(6, { labels, closedAt: '2026-03-02T12:00:00Z' }),
+    issue(7, { labels, parent: 4 }),
+    issue(8, { labels, repo: API }),
+    issue(9, { labels, parent: 10 }),
+    project(10, { closedAt: '2026-03-28T12:00:00Z', stateReason: 'NOT_PLANNED' }),
+    // Its project is in a repository that nobody chose.
+    issue(11, { labels, parent: 3, parentRepo: API, parentLabels: ['project'] }),
+  ]
+  const tracker = start()
+  const placed = async (): Promise<Record<string, string | null>> =>
+    Object.fromEntries((await tracker.load()).issues.map(({ id, projectId }) => [id, projectId]))
+  expect(await placed()).toStrictEqual({ '10-2': null, '10-3': '10-1', '10-5': null, '10-7': null })
+  // Someone adds the label in GitHub, and takes another one away.
+  time = '2026-03-30T12:01:00Z'
+  github = github.map((one) =>
+    one.number === 4 || one.number === 2
+      ? {
+          ...one,
+          updatedAt: time,
+          labels: { nodes: one.number === 4 ? [{ name: 'support' }] : [] },
+        }
+      : one,
+  )
+  expect(await placed()).toStrictEqual({ '10-3': '10-1', '10-4': null, '10-5': null, '10-7': null })
+})
+
+it('uses the label of support that is there, also with a capital', async () => {
+  supportLabel = 'Support'
+  github = [project(1)]
+  const tracker = start()
+  await tracker.load()
+  await tracker.createIssue(null, { title: 'Help', assigneeId: null, sourceId: '10' })
+  expect(names()).not.toContain('NewLabel')
+  expect(asked.at(-1)?.variables.input).toMatchObject({ labelIds: ['support-label'] })
+})
+
+it('adds a support issue, gives it to a project, and takes it back', async () => {
+  github = [project(1), project(2)]
+  const tracker = start()
+  await tracker.load()
+  const added = await tracker.createIssue(null, { title: 'Help', assigneeId: null, sourceId: '10' })
+  expect(added).toMatchObject({ id: '10-3', projectId: null })
+  expect(asked.find(({ name }) => name === 'NewLabel')?.variables.input).toMatchObject({
+    name: 'support',
+  })
+  const placeNow = async (): Promise<string | null | undefined> =>
+    (await tracker.load()).issues[0]?.projectId
+  expect(await placeNow()).toBeNull()
+  await tracker.setProject('10-3', '10-1')
+  expect(await placeNow()).toBe('10-1')
+  await tracker.setProject('10-3', '10-2')
+  expect(await placeNow()).toBe('10-2')
+  await tracker.setProject('10-3', null)
+  expect(await placeNow()).toBeNull()
+  // It is there already, so GitHub is not asked.
+  await tracker.setProject('10-3', null)
+  expect(names().filter((name) => name === 'TakeOut')).toHaveLength(1)
+})
+
+it('reads everything again after GitHub refused to take an issue out of a project', async () => {
+  github = [project(1), project(2), issue(3, { parent: 1, labels: ['support'] })]
+  const tracker = start()
+  await tracker.load()
+  // Someone moves it in GitHub, which does not count as a change.
+  const parent = github[1]
+  github = github.map((one) => (parent && one.number === 3 ? { ...one, parent } : one))
+  await expect(tracker.setProject('10-3', null)).rejects.toThrow('not a sub-issue')
+  expect((await tracker.load()).issues[0]?.projectId).toBe('10-2')
+  await tracker.setProject('10-3', null)
+  expect((await tracker.load()).issues[0]?.projectId).toBeNull()
 })
 
 it('starts a project on the day someone chose, or on the day it started in GitHub', async () => {
