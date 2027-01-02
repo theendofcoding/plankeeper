@@ -281,3 +281,23 @@ export const fatesOf = ({ after, changes }: Compared, periodId: string): Fate[] 
   const fates = ['delivered', 'reopened', 'added', 'restored'] as const
   return [...fates.filter((kind) => hasOne(kind)), ...(hasOne('period') ? ['came' as const] : [])]
 }
+
+/** Who works on something, and how it is cut into issues, is for the team. */
+const isForTeam = ({ kind }: PlanChange): boolean => kind === 'people' || kind === 'issues'
+
+/** What happens to a project in another period is explained there. */
+const isForLeaving = ({ kind }: PlanChange): boolean => kind === 'period' || kind === 'canceled'
+
+/** The day that needs a reason most: the last one with a change that others can read about. */
+export const dayToExplain = (
+  { after, changes, days }: Compared,
+  periodId: string,
+): ChangedDay | undefined => {
+  if (changes.length === 0) {
+    return undefined
+  }
+  const hasLeft = after.entry.periodId !== periodId
+  const told = changes.filter((one) => (hasLeft ? isForLeaving(one) : !isForTeam(one)))
+  const kinds = new Set(told.map(({ kind }) => kind))
+  return days.find((day) => day.changes.some(({ kind }) => kinds.has(kind))) ?? days[0]
+}

@@ -27,6 +27,7 @@ export type Screen =
   | ({ view: 'board'; slug: string | null; projects: string | null } & Whose)
   | ({ view: 'issues'; slug: string } & Whose)
   | { view: 'changes'; slug: string; since: Day | null }
+  | { view: 'report'; slug: string; since: Day | null }
 
 export type Route = Screen
 
@@ -72,6 +73,9 @@ export const HOME_HREF = '#'
 /** What changed in the plan of a period since a day. Without one, over the last week. */
 export const changesHref = (periodId: string, since: Day | null = null): string =>
   `#changes-${listsOf([periodId, ...(since === null ? [] : [since])], [], [])}`
+/** The same as a text, for someone outside the team. */
+export const reportHref = (periodId: string, since: Day): string =>
+  changesHref(periodId, since).replace('#changes', '#report')
 /** Where the issues come from. */
 export const SOURCES_HREF = '#sources'
 
@@ -188,7 +192,7 @@ export const parseRoute = (hash: string): Route => {
   if (slug !== null && (view === 'project' || view === 'issue')) {
     return { view, slug }
   }
-  if (slug !== null && view === 'changes') {
+  if (slug !== null && (view === 'changes' || view === 'report')) {
     const [since = ''] = people
     return { view, slug, since: /^\d{4}-\d{2}-\d{2}$/u.test(since) ? since : null }
   }

@@ -80,19 +80,21 @@ it.each([
 })
 
 it('has a place for the reason of the latest change, next to an earlier one', async () => {
+  const { project } = await projectCalled('Security audit export')
+  await services.tracker.updateProject(project.id, { dueOn: '2026-05-02' })
   const user = await open(changesHref('core-7', '2026-03-03'), 'What changed')
   const row = rowOf('Security audit export')
   within(row).getByText('Mar 19: The auditor asked for one more file format.')
   await user.click(
     within(row).getByRole('button', {
-      name: 'Add a reason for Mar 22, “Security audit export”',
+      name: 'Add a reason for Mar 31, “Security audit export”',
     }),
   )
   await user.type(
-    screen.getByLabelText('Reason for Mar 22, “Security audit export”'),
+    screen.getByLabelText('Reason for Mar 31, “Security audit export”'),
     'Two more formats.{Enter}',
   )
-  await within(row).findByText('Mar 22: Two more formats.')
+  await within(row).findByText('Mar 31: Two more formats.')
   within(row).getByText('Mar 19: The auditor asked for one more file format.')
 })
 
@@ -113,19 +115,19 @@ it('keeps a reason for a change, and takes it away again', async () => {
   const project = '“Sign in with a passkey”'
   await user.click(screen.getByRole('button', { name: `Add a reason for ${project}` }))
   await user.type(screen.getByLabelText(`Reason for ${project}`), 'The team is smaller.{Enter}')
-  await within(rowOf('Sign in with a passkey')).findByText('Mar 30: The team is smaller.')
+  await within(rowOf('Sign in with a passkey')).findByText('Mar 26: The team is smaller.')
   const edit = await screen.findByRole('button', {
-    name: `Edit the reason for Mar 30, ${project}`,
+    name: `Edit the reason for Mar 26, ${project}`,
   })
   await waitFor(() => {
     expect(document.activeElement).toBe(edit)
   })
   // Escape leaves it as it was.
   await user.click(edit)
-  await user.type(screen.getByLabelText(`Reason for Mar 30, ${project}`), ' Or not{Escape}')
-  within(rowOf('Sign in with a passkey')).getByText('Mar 30: The team is smaller.')
-  await user.click(screen.getByRole('button', { name: `Edit the reason for Mar 30, ${project}` }))
-  await user.clear(screen.getByLabelText(`Reason for Mar 30, ${project}`))
+  await user.type(screen.getByLabelText(`Reason for Mar 26, ${project}`), ' Or not{Escape}')
+  within(rowOf('Sign in with a passkey')).getByText('Mar 26: The team is smaller.')
+  await user.click(screen.getByRole('button', { name: `Edit the reason for Mar 26, ${project}` }))
+  await user.clear(screen.getByLabelText(`Reason for Mar 26, ${project}`))
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await screen.findByRole('button', { name: `Add a reason for ${project}` })
 })

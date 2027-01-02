@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   changesByDay,
   comparePlans,
+  dayToExplain,
   fatesOf,
   firstDayOf,
   missingEntries,
@@ -168,6 +169,35 @@ describe('what changed', () => {
     expect(changesByDay('A1', renamed).map(({ on }) => on)).toStrictEqual(days)
     const [compared] = comparePlans(renamed, 'p', inDays(0), inDays(3))
     expect(compared?.days.map(({ on }) => on)).toStrictEqual(days)
+  })
+
+  it('asks for the reason of a date, not of an issue that was added later', () => {
+    const later = { dueOn: inDays(9) }
+    const entries = [
+      entry('A1', 0),
+      entry('A1', 1, later),
+      entry('A1', 2, { ...later, issueIds: ['1'] }),
+    ]
+    const dayOf = (from: number): string | undefined => {
+      const [compared] = comparePlans(entries, 'p', inDays(from), inDays(2))
+      return compared && dayToExplain(compared, 'p')?.on
+    }
+    expect(dayOf(0)).toBe(inDays(1))
+    expect(dayOf(1)).toBe(inDays(2))
+    expect(dayOf(2)).toBeUndefined()
+  })
+
+  it('asks why a project left the period, not why it has other dates in the next one', () => {
+    const next = { periodId: 'next' }
+    const entries = [
+      entry('A1', 0),
+      entry('A1', 1, next),
+      entry('A1', 2, { ...next, dueOn: inDays(9) }),
+    ]
+    const days = ['p', 'next'].map((id) =>
+      comparePlans(entries, id, inDays(0), inDays(2)).map((one) => dayToExplain(one, id)?.on),
+    )
+    expect(days).toStrictEqual([[inDays(1)], [inDays(2)]])
   })
 
   it('says nothing about a project that only got another place because others moved', () => {

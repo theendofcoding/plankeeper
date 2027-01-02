@@ -1,10 +1,11 @@
 /** What changed in the plan: of one project, day by day, and of a period since an earlier day. */
-import { type ReactElement, type ReactNode, useRef, useState } from 'react'
+import { type ReactElement, type ReactNode, useId, useRef, useState } from 'react'
 import { addDays, type Day, formatDay, latest } from '../core/day.ts'
 import {
   changesByDay,
   type Compared,
   comparePlans,
+  dayToExplain,
   type Fate,
   fatesOf,
   firstDayOf,
@@ -13,6 +14,8 @@ import {
 } from '../core/history.ts'
 import type { Period, PlannedProject } from '../core/model.ts'
 import {
+  hiddenIn,
+  HiddenProjects,
   listOf,
   peopleText,
   periodLabel,
@@ -21,7 +24,7 @@ import {
   sentence,
   spanText,
 } from './parts.tsx'
-import { changesHref, focusSoon, goTo, planHref, projectHref } from './route.ts'
+import { changesHref, focusSoon, goTo, planHref, projectHref, reportHref } from './route.ts'
 import type { Selection } from './useSelection.ts'
 import type { Workspace } from './useWorkspace.ts'
 
@@ -56,6 +59,7 @@ const Reason = ({
   hasDay?: boolean
   workspace: Workspace
 }): ReactElement => {
+  const hintId = useId()
   const what = hasDay ? `${formatDay(on, today)}, ${name}` : name
   const [isEditing, setIsEditing] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -86,6 +90,7 @@ const Reason = ({
         <input
           ref={inputRef}
           aria-label={`Reason for ${what}`}
+          aria-describedby={hintId}
           placeholder="Why did it change?"
           defaultValue={reason}
           maxLength={200}
@@ -99,6 +104,7 @@ const Reason = ({
         <button type="button" className="quiet" onClick={close}>
           Cancel
         </button>
+        <small id={hintId}>The report can show this to people outside the team.</small>
       </form>
     )
   }
@@ -257,7 +263,7 @@ export const PlanHistory = ({
   )
 }
 
-const datesText = ({ startOn, dueOn }: PlanEntry, today: Day): string => {
+export const datesText = ({ startOn, dueOn }: PlanEntry, today: Day): string => {
   if (startOn !== null && dueOn !== null) {
     return spanText({ from: startOn, to: dueOn }, today)
   }
@@ -268,7 +274,7 @@ const datesText = ({ startOn, dueOn }: PlanEntry, today: Day): string => {
 }
 
 /** What became of a project in this period, when that is more than another date. */
-const fateText = (
+export const fateText = (
   fate: Fate,
   { before, after }: Compared,
   { periods, teams }: Workspace,
@@ -312,11 +318,8 @@ const ComparedTable = ({
           const people = changes.find((one) => one.kind === 'people')
           const issues = changes.find((one) => one.kind === 'issues')
           const areDatesMoved = changes.some(({ kind }) => kind === 'start' || kind === 'end')
-          const [last] = days
-          // The latest change can need one too, also when an earlier one has it.
-          const whys = days
-            .filter((day) => day.reason !== '' || (day === last && changes.length > 0))
-            .toReversed()
+          const open = dayToExplain(row, period.id)
+          const whys = days.filter((day) => day.reason !== '' || day === open).toReversed()
           const isHere = projects.some(({ project }) => project.id === projectId)
           const dates = datesText(entry, today)
           const who = peopleText(entry.personIds, nameOf)
@@ -340,11 +343,11 @@ const ComparedTable = ({
                 {fatesOf(row, period.id).map((fate) => (
                   <b key={fate}>{fateText(fate, row, workspace)}</b>
                 ))}
-                {whys.map(({ on, reason }) => (
+                {whys.map((day) => (
                   <Reason
-                    key={on}
-                    {...{ projectId, on, reason, workspace }}
-                    hasDay={reason !== '' || whys.length > 1}
+                    key={day.on}
+                    {...{ projectId, workspace, on: day.on, reason: day.reason }}
+                    hasDay={day.reason !== '' || whys.length > 1}
                     name={`“${entry.title}”`}
                   />
                 ))}
@@ -388,6 +391,77 @@ const summaryOf = (rows: readonly Compared[], period: Period): string => {
   return `${plural(rows.length, 'project')} changed${fates.length === 0 ? '' : `: ${listOf(fates)}`}.`
 }
 
+/** The history begins with the plan at the end of its first day, so changes come after that. */
+const firstChange = (history: readonly PlanEntry[], today: Day): Day =>
+  addDays(firstDayOf(history) ?? today, 1)
+
+/** The first day of the changes to show: the one in the link, or else a week ago. */
+export const sinceWhen = (
+  asked: Day | null,
+  { history, today }: Workspace,
+): { since: Day; isFirstDay: boolean } => {
+  const first = firstChange(history, today)
+  const isKnown = asked !== null && asked >= first && asked <= today
+  return { since: isKnown ? asked : latest(first, addDays(today, -7)), isFirstDay: first > today }
+}
+
+export const NoHistoryYet = (): ReactElement => (
+  <p className="empty">
+    The history of this plan starts today. From tomorrow on, this page shows what changed.
+  </p>
+)
+
+export const SincePicker = ({
+  period,
+  since,
+  hrefOf,
+  workspace: { history, today },
+}: {
+  period: Period
+  since: Day
+  hrefOf: (day: Day) => string
+  workspace: Workspace
+}): ReactElement => {
+  const { hash } = globalThis.location
+  const first = firstChange(history, today)
+  const choices = [
+    { name: '1 week', day: addDays(today, -7) },
+    { name: '2 weeks', day: addDays(today, -14) },
+    { name: '4 weeks', day: addDays(today, -28) },
+    { name: `Start of ${period.name}`, day: period.startOn },
+  ].filter(
+    ({ day }, index, all) =>
+      day >= first && day <= today && all.findIndex((one) => one.day === day) === index,
+  )
+  return (
+    <>
+      {choices.length > 1 && (
+        <nav className="switch" aria-label="Since">
+          {choices.map(({ name, day }) => (
+            <a key={name} href={hrefOf(day)} aria-current={day === since ? 'true' : undefined}>
+              {name}
+            </a>
+          ))}
+        </nav>
+      )}
+      <SavedInput
+        label="Since"
+        type="date"
+        value={since}
+        required
+        min={first}
+        max={today}
+        onSave={(day) => {
+          // Leaving the field can be a click on a link, and that is where they want to go.
+          if (globalThis.location.hash === hash) {
+            goTo(hrefOf(day))
+          }
+        }}
+      />
+    </>
+  )
+}
+
 /** The plan of a period now, next to what it was on an earlier day. */
 export const ChangesView = ({
   workspace,
@@ -399,21 +473,7 @@ export const ChangesView = ({
   since: Day | null
 }): ReactElement => {
   const { history, today } = workspace
-  // The history begins with the plan at the end of its first day, so changes come after that.
-  const first = addDays(firstDayOf(history) ?? today, 1)
-  const weekAgo = addDays(today, -7)
-  const since = asked !== null && asked >= first && asked <= today ? asked : latest(first, weekAgo)
-  const choices = [
-    { name: '1 week', day: weekAgo },
-    { name: '2 weeks', day: addDays(today, -14) },
-    { name: '4 weeks', day: addDays(today, -28) },
-    { name: `Start of ${period.name}`, day: period.startOn },
-  ].filter(
-    ({ day }, index, all) =>
-      day >= first && day <= today && all.findIndex((one) => one.day === day) === index,
-  )
-  const { hash } = globalThis.location
-  // That day counts too.
+  const { since, isFirstDay } = sinceWhen(asked, workspace)
   const compared = comparePlans(history, period.id, addDays(since, -1), today)
   const changed = compared.filter(({ changes }) => changes.length > 0)
   const same = compared.filter(({ changes }) => changes.length === 0)
@@ -426,42 +486,20 @@ export const ChangesView = ({
           </nav>
           <h1>What changed</h1>
         </div>
-        {first <= today && (
+        {!isFirstDay && (
           <div className="actions since">
-            {choices.length > 1 && (
-              <nav className="switch" aria-label="Since">
-                {choices.map(({ name, day }) => (
-                  <a
-                    key={name}
-                    href={changesHref(period.id, day)}
-                    aria-current={day === since ? 'true' : undefined}
-                  >
-                    {name}
-                  </a>
-                ))}
-              </nav>
-            )}
-            <SavedInput
-              label="Since"
-              type="date"
-              value={since}
-              required
-              min={first}
-              max={today}
-              onSave={(day) => {
-                // Leaving the field can be a click on a link, and that is where they want to go.
-                if (globalThis.location.hash === hash) {
-                  goTo(changesHref(period.id, day))
-                }
-              }}
+            <SincePicker
+              {...{ period, since, workspace }}
+              hrefOf={(day) => changesHref(period.id, day)}
             />
+            <a className="button" href={reportHref(period.id, since)}>
+              Report
+            </a>
           </div>
         )}
       </div>
-      {first > today ? (
-        <p className="empty">
-          The history of this plan starts today. From tomorrow on, this page shows what changed.
-        </p>
+      {isFirstDay ? (
+        <NoHistoryYet />
       ) : (
         <>
           <p className="none">
@@ -469,6 +507,7 @@ export const ChangesView = ({
               ? `Nothing changed in ${period.name} since ${formatDay(since, today)}.`
               : `Since ${formatDay(since, today)}, ${summaryOf(changed, period)}`}
           </p>
+          <HiddenProjects plans={hiddenIn(workspace, [period])} workspace={workspace} />
           {changed.length > 0 && <ComparedTable {...{ period, workspace }} rows={changed} />}
           {same.length > 0 && (
             <details className="same">

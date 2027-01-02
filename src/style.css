@@ -1292,6 +1292,9 @@ button:is(.tag, .author):hover {
   min-height: 44px;
   color: var(--soft);
 }
+.trail > [aria-hidden] {
+  white-space: pre;
+}
 .trail .arrow {
   color: var(--teal);
 }
@@ -2939,7 +2942,11 @@ form.reason {
   margin-top: 6px;
 }
 .reason input {
-  flex: 1 1 200px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.reason small {
+  flex-basis: 100%;
 }
 p.reason .quiet {
   position: relative;
@@ -2977,6 +2984,34 @@ p.reason .quiet::after {
 }
 .plan-history > .quiet {
   padding-inline: 0;
+}
+.report {
+  max-width: 760px;
+  margin-top: 24px;
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.report h2 {
+  margin-bottom: 8px;
+  font-size: 22px;
+}
+.report h3 {
+  margin-top: 28px;
+  font-size: 16px;
+}
+.report > p + p {
+  margin-top: 10px;
+}
+.report section > p {
+  color: var(--soft);
+}
+.report li {
+  margin-top: 10px;
+}
+.report li a {
+  font-weight: 600;
 }
 /* Each project is a card, and each cell says what it is. */
 @media (max-width: 760px) {
