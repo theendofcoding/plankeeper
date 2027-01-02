@@ -89,7 +89,7 @@ it('has a place for the reason of the latest change, next to an earlier one', as
     }),
   )
   await user.type(
-    screen.getByLabelText('Why “Security audit export” changed on Mar 22'),
+    screen.getByLabelText('Reason for Mar 22, “Security audit export”'),
     'Two more formats.{Enter}',
   )
   await within(row).findByText('Mar 22: Two more formats.')
@@ -112,7 +112,7 @@ it('keeps a reason for a change, and takes it away again', async () => {
   const user = await open(changesHref('core-7'), 'What changed')
   const project = '“Sign in with a passkey”'
   await user.click(screen.getByRole('button', { name: `Add a reason for ${project}` }))
-  await user.type(screen.getByLabelText(`Why ${project} changed`), 'The team is smaller.{Enter}')
+  await user.type(screen.getByLabelText(`Reason for ${project}`), 'The team is smaller.{Enter}')
   await within(rowOf('Sign in with a passkey')).findByText('Mar 30: The team is smaller.')
   const edit = await screen.findByRole('button', {
     name: `Edit the reason for Mar 30, ${project}`,
@@ -122,10 +122,10 @@ it('keeps a reason for a change, and takes it away again', async () => {
   })
   // Escape leaves it as it was.
   await user.click(edit)
-  await user.type(screen.getByLabelText(`Why ${project} changed on Mar 30`), ' Or not{Escape}')
+  await user.type(screen.getByLabelText(`Reason for Mar 30, ${project}`), ' Or not{Escape}')
   within(rowOf('Sign in with a passkey')).getByText('Mar 30: The team is smaller.')
   await user.click(screen.getByRole('button', { name: `Edit the reason for Mar 30, ${project}` }))
-  await user.clear(screen.getByLabelText(`Why ${project} changed on Mar 30`))
+  await user.clear(screen.getByLabelText(`Reason for Mar 30, ${project}`))
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await screen.findByRole('button', { name: `Add a reason for ${project}` })
 })
@@ -141,6 +141,9 @@ it('has the history of a project on its page, and adds what changes now', async 
     return found
   }
   within(section()).getByText('The auditor asked for one more file format.')
+  await user.click(within(section()).getByRole('button', { name: /^Edit the .* Mar 19$/u }))
+  within(section()).getByRole('textbox', { name: 'Reason for the change of Mar 19' })
+  await user.click(within(section()).getByRole('button', { name: 'Cancel' }))
   expect(within(section()).queryByText('Today')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Show all 4 days' }))
   screen.getByRole('button', { name: 'Show fewer' })

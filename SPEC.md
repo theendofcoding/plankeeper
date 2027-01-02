@@ -240,7 +240,7 @@ A plan changes, and after a few weeks nobody remembers what it was, or why. So t
 - What someone changes in the tracker, such as a new issue, is found when someone next opens the tool, and is kept under that day.
 - Each change has a place for a short reason. Nobody has to give one.
 - It says what changed, and when, but not who did it. On a server, everyone uses one account of the tracker, and a history with names reads as a list of who to blame.
-- It is kept as long as the plan, with the plan, and it is small: a few hundred characters for each change.
+- It is kept as long as the plan, with the plan, and it is small: a few hundred characters for each change, or about two thousand for a project with a hundred issues.
 - When a source is removed, or cannot be read, nobody knows what became of its projects. They stay as they were, and are not canceled.
 
 A project that only got another place because others moved past it did not change. One that was deleted, or that is not a project anymore in the tracker, counts as canceled.

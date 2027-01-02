@@ -85,7 +85,7 @@ const Reason = ({
       >
         <input
           ref={inputRef}
-          aria-label={`Why ${name} changed${hasDay ? ` on ${formatDay(on, today)}` : ''}`}
+          aria-label={`Reason for ${what}`}
           placeholder="Why did it change?"
           defaultValue={reason}
           maxLength={200}
