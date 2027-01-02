@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { addDays } from '../core/day.ts'
 import { changesByDay, planOn } from '../core/history.ts'
-import { changesHref, projectHref } from './route.ts'
+import { changesHref, planHref, projectHref } from './route.ts'
 import { open, projectCalled, services, setUp, TODAY } from './testing.tsx'
 
 setUp()
@@ -27,7 +27,7 @@ it('shows what changed in a period since an earlier day', async () => {
   await screen.findByRole('heading', { level: 1, name: 'What changed' })
   expect(screen.getByRole('link', { name: 'Plan' }).getAttribute('aria-current')).not.toBeNull()
   screen.getByText(
-    'Since Mar 24: 6 projects changed, 1 was added, 1 was moved out, and 1 was canceled.',
+    'Since Mar 24, 6 projects changed: 1 was added, 1 was moved out, and 1 was canceled.',
   )
   expect(cellsOf('File uploads on the new storage')).toStrictEqual([
     '4',
@@ -42,7 +42,7 @@ it('shows what changed in a period since an earlier day', async () => {
   screen.getByText('5 projects did not change')
 
   await user.click(screen.getByRole('link', { name: '4 weeks' }))
-  await screen.findByText(/^Since Mar 3: .*1 was delivered/u)
+  await screen.findByText(/^Since Mar 3, .*1 was delivered/u)
 
   // The day is part of the link, and choosing one keeps the focus in its field.
   const since = screen.getByLabelText('Since', { selector: 'input' })
@@ -51,15 +51,32 @@ it('shows what changed in a period since an earlier day', async () => {
     fireEvent.blur(since)
   }
   choose(addDays(TODAY, -31))
-  await screen.findByText(/^Since Feb 28: /u)
+  await screen.findByText(/^Since Feb 28, /u)
   expect(cellsOf('Security audit export')[0]).toBe('was 2 now 1')
   // That day counts too.
   choose(addDays(TODAY, -1))
-  await screen.findByText('Since Mar 30: 1 project changed.')
+  await screen.findByText('Since Mar 30, 1 project changed.')
   choose(TODAY)
   await screen.findByText('Nothing changed in Cycle 7 since Mar 31.')
   expect(globalThis.location.hash).toBe('#changes-core-7--2026-03-31')
   expect(screen.getByLabelText('Since', { selector: 'input' })).toBe(since)
+})
+
+it.each([
+  ['4 weeks', changesHref('core-7', '2026-03-03')],
+  ['Cycle 7', planHref('core-7', 'priority')],
+])('goes to “%s” when someone clicks that after they typed a day', async (name, href) => {
+  const user = await open(changesHref('core-7'), 'What changed')
+  const since = screen.getByLabelText('Since', { selector: 'input' })
+  await user.click(since)
+  fireEvent.keyDown(since, { key: '8' })
+  fireEvent.change(since, { target: { value: addDays(TODAY, -3) } })
+  await user.click(screen.getByRole('link', { name }))
+  // What the field does on its own comes right after the click.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 20)
+  })
+  expect(globalThis.location.hash).toBe(href)
 })
 
 it('has a place for the reason of the latest change, next to an earlier one', async () => {

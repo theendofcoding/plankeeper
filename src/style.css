@@ -2904,7 +2904,7 @@ ins {
 .compared td:nth-child(2) {
   width: 40%;
 }
-.compared td > :is(a, b) {
+.compared td > :is(a, span, b) {
   margin-inline-end: 8px;
   font-weight: 600;
 }

@@ -332,7 +332,11 @@ const ComparedTable = ({
                 )}
               </td>
               <td>
-                {isHere ? <a href={projectHref(projectId)}>{entry.title}</a> : entry.title}
+                {isHere ? (
+                  <a href={projectHref(projectId)}>{entry.title}</a>
+                ) : (
+                  <span>{entry.title}</span>
+                )}
                 {fatesOf(row, period.id).map((fate) => (
                   <b key={fate}>{fateText(fate, row, workspace)}</b>
                 ))}
@@ -367,21 +371,21 @@ const ComparedTable = ({
   )
 }
 
-/** "3 projects changed, 1 was added, and 1 was canceled." */
+/** "3 projects changed: 1 was added and 1 was canceled." */
 const summaryOf = (rows: readonly Compared[], period: Period): string => {
-  const count = (fates: readonly Fate[], text: string): string[] => {
-    const found = rows.filter((row) => fatesOf(row, period.id).some((one) => fates.includes(one)))
+  const count = (wanted: readonly Fate[], text: string): string[] => {
+    const found = rows.filter((row) => fatesOf(row, period.id).some((one) => wanted.includes(one)))
     return found.length === 0
       ? []
       : [`${found.length} ${found.length === 1 ? 'was' : 'were'} ${text}`]
   }
-  return `${listOf([
-    `${plural(rows.length, 'project')} changed`,
+  const fates = [
     ...count(['delivered'], 'delivered'),
     ...count(['added', 'came', 'restored'], 'added'),
     ...count(['left'], 'moved out'),
     ...count(['canceled'], 'canceled'),
-  ])}.`
+  ]
+  return `${plural(rows.length, 'project')} changed${fates.length === 0 ? '' : `: ${listOf(fates)}`}.`
 }
 
 /** The plan of a period now, next to what it was on an earlier day. */
@@ -408,6 +412,7 @@ export const ChangesView = ({
     ({ day }, index, all) =>
       day >= first && day <= today && all.findIndex((one) => one.day === day) === index,
   )
+  const { hash } = globalThis.location
   // That day counts too.
   const compared = comparePlans(history, period.id, addDays(since, -1), today)
   const changed = compared.filter(({ changes }) => changes.length > 0)
@@ -444,7 +449,10 @@ export const ChangesView = ({
               min={first}
               max={today}
               onSave={(day) => {
-                goTo(changesHref(period.id, day))
+                // Leaving the field can be a click on a link, and that is where they want to go.
+                if (globalThis.location.hash === hash) {
+                  goTo(changesHref(period.id, day))
+                }
               }}
             />
           </div>
@@ -459,7 +467,7 @@ export const ChangesView = ({
           <p className="none">
             {changed.length === 0
               ? `Nothing changed in ${period.name} since ${formatDay(since, today)}.`
-              : `Since ${formatDay(since, today)}: ${summaryOf(changed, period)}`}
+              : `Since ${formatDay(since, today)}, ${summaryOf(changed, period)}`}
           </p>
           {changed.length > 0 && <ComparedTable {...{ period, workspace }} rows={changed} />}
           {same.length > 0 && (

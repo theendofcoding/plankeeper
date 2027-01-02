@@ -113,7 +113,7 @@ These matter with a slow tracker, and are harmless with sample data:
 - A comment that fails to save after someone opened its issue again, or on the full page, is not in the field there. It is after the next time.
 - The last one to save a description or a comment wins, also over a change that came while an editor was open, or in the minute before someone checked an item of it.
 - Only moving an issue, giving it to someone, canceling or deleting an issue or a project, giving an issue to another project, adding or removing a relation, checking an item of a checklist, and editing a comment show at once. Other changes show once they are saved.
-- With GitHub, two tabs or two people that save the plan, or the reason for a change, at the same moment can undo each other.
+- With GitHub, two tabs or two people that save the plan, or the reason for a change, at the same moment can undo each other. And when someone in GitHub moves an issue to another project, or deletes it, windows that are open can disagree about the history of that day for up to 10 minutes.
 - On the server of a team, everyone uses one GitHub account. So anyone can edit a comment that someone else wrote here, and GitHub does not know who did what.
 - A project that someone transfers to another repository in GitHub gets another id, and loses its plan here.
 - When an undo cannot be saved, its button is gone.

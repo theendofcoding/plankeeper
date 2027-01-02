@@ -233,7 +233,7 @@ Some work comes in and belongs to no project: a question, a complaint, a small r
 
 A plan changes, and after a few weeks nobody remembers what it was, or why. So the tool keeps what the plan said about each project at the end of every day on which it changed: its period, its place in the priorities, its dates, its people, its issues, and whether it was delivered or canceled.
 
-- It starts on the first day that someone opens the tool. What came before is not known, so the plan of that day is where it begins.
+- It starts on the first day that someone opens the tool with a project in a period. What came before is not known, so the plan of that day is where it begins.
 - A project comes in once it is in a period. In the backlog, it is only an idea.
 - Only the end of the day counts. What someone changed and took back on the same day is not a change.
 - Every change of a date counts, also before the work starts, because that moves the plan too. The first end date on the page of a project stays as it is: it is about a promise, and only begins with the start.

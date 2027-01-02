@@ -22,7 +22,7 @@ It puts into practice the process from the book [_The End of Coding_](https://th
 - **Who does what, and when?** Drag the projects to dates and people, or ask for a suggested schedule. It gives a reason for every change, and changes nothing until you accept it. When one project blocks another, the schedule keeps that order, and the plan warns when the dates break it.
 - **Does everyone have the right amount of work?** Who has no project, and who has too many at once.
 - **Who is on support?** A rotation that shares the turns, and plans the projects around them. What comes in has its own row at the top of the board.
-- **What changed, and why?** The plan of today next to the one of any earlier day, with a place for the reasons.
+- **What changed, and why?** The plan of today next to the one of any day since you started, with a place for the reasons.
 - **What needs a conversation this week?** Projects that are late, stalled, blocked, growing, or without anyone.
 - **What is everyone doing today?** A board with the issues of one project, one person, or the whole team.
 
