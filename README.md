@@ -23,6 +23,7 @@ It puts into practice the process from the book [_The End of Coding_](https://th
 - **Does everyone have the right amount of work?** Who has no project, and who has too many at once.
 - **Who is on support?** A rotation that shares the turns, and plans the projects around them. What comes in has its own row at the top of the board.
 - **What changed, and why?** The plan of today next to the one of any day since you started, with a place for the reasons.
+- **What do I tell leadership?** One page with what was delivered, moved, added, and stopped, and what needs a decision, ready to copy into an email.
 - **What needs a conversation this week?** Projects that are late, stalled, blocked, growing, or without anyone.
 - **What is everyone doing today?** A board with the issues of one project, one person, or the whole team.
 
@@ -126,7 +127,6 @@ This tool does what it was built for: it shows the core of the book's process at
 
 - **A sign-in of its own,** with your company's account, such as Okta. A public address would then only need HTTPS in front, not something that checks who gets in, and the tool would know who made a change.
 - **Intake:** collect ideas for projects, review them, and rank them by value and strategy, with an agent that proposes the order and gives its reasons.
-- **Reports:** a summary for leadership of what changed over a period, written from the history of the plan.
 - **Several versions of a plan,** to see what would happen. Jira has them in its Premium plan, as scenarios.
 - **Asking an agent** to change the plan, in plain language. Jira's AI can do this for capacity, in the Premium plan, and Linear's agent can update projects.
 - **Jira,** and then **Linear,** as two more trackers.

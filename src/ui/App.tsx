@@ -11,6 +11,7 @@ import { isUndo, MessageContext, tabFor } from './parts.tsx'
 import { takerOn } from './planChanges.ts'
 import { PlanView } from './PlanView.tsx'
 import { ProjectView } from './ProjectView.tsx'
+import { ReportView } from './ReportView.tsx'
 import {
   boardHref,
   elementWithId,
@@ -180,7 +181,11 @@ const TopBar = ({
   const { teams, periods, today } = workspace
   const [dialog, setDialog] = useDialog<'team'>(hash)
   const links: { label: string; href: string; views: Screen['view'][] }[] = [
-    { label: 'Plan', href: planHref(period.id, by), views: ['plan', 'changes', 'project'] },
+    {
+      label: 'Plan',
+      href: planHref(period.id, by),
+      views: ['plan', 'changes', 'report', 'project'],
+    },
     {
       label: 'Board',
       href: boardHref(team.id, { who: slugsIn(who) }),
@@ -272,6 +277,9 @@ const titleFor = (screen: Screen, workspace: Workspace, { team, period }: Select
   if (screen.view === 'changes') {
     return `What changed in ${period.name}, ${team.name}`
   }
+  if (screen.view === 'report') {
+    return `Report on ${period.name}, ${team.name}`
+  }
   const project = workspace.projects.find((one) => slugFor(one.project.id) === screen.slug)?.project
   if (screen.view === 'project') {
     return project?.title ?? 'Unknown project'
@@ -324,8 +332,9 @@ const Content = ({
   if (screen.view === 'plan') {
     return <PlanView {...shared} freed={freed} onFree={setFreed} />
   }
-  if (screen.view === 'changes') {
-    return <ChangesView {...shared} since={screen.since} />
+  if (screen.view === 'changes' || screen.view === 'report') {
+    const View = screen.view === 'changes' ? ChangesView : ReportView
+    return <View {...shared} since={screen.since} />
   }
   const found = workspace.projects.find(({ project }) => slugFor(project.id) === screen.slug)
   if (!found) {

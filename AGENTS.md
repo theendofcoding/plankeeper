@@ -17,6 +17,7 @@ For coding agents and people. [README.md](README.md) says what the tool is for, 
 | Relations between issues, and between projects                            | `src/core/relations.ts`, `src/ui/Relations.tsx` |
 | What a project that blocks another one does to the plan                   | `src/core/waiting.ts`                           |
 | What changed in the plan, and when                                        | `src/core/history.ts`, `src/ui/History.tsx`     |
+| The report for someone outside the team                                   | `src/core/report.ts`, `src/ui/ReportView.tsx`   |
 | Support turns                                                             | `src/core/support.ts`                           |
 | How long work takes, and when people are busy                             | `src/core/calendar.ts`                          |
 | Who has no project or too many, and the expected finish with time off     | `src/core/staffing.ts`                          |
